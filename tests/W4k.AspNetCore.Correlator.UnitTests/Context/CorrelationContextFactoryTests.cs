@@ -302,6 +302,37 @@ public class CorrelationContextFactoryTests
         await Assert.That(correlationContext.CorrelationId.IsEmpty).IsTrue();
     }
 
+    [Test]
+    public async Task CreateContext_WhenReadFromMutatedAfterConstruction_ExpectSnapshotUsed()
+    {
+        // arrange
+        var correlationId = "123";
+        var factory = new CorrelationContextFactory(new OptionsWrapper<CorrelatorOptions>(_baseOptions), _logger);
+
+        _baseOptions.ReadFrom.Clear();
+        _baseOptions.ReadFrom.Add("X-Mutated-Header");
+        _baseOptions.Factory = null;
+
+        var httpContext = new DefaultHttpContext
+        {
+            Request =
+            {
+                Headers =
+                {
+                    [HttpHeaders.CorrelationId] = correlationId,
+                }
+            }
+        };
+
+        // act
+        var correlationContext = factory.CreateContext(httpContext);
+
+        // assert
+        var requestCorrelationContext = await Assert.That(correlationContext).IsTypeOf<RequestCorrelationContext>();
+        await Assert.That(correlationContext.CorrelationId.Value).IsEqualTo(correlationId);
+        await Assert.That(requestCorrelationContext!.Header).IsEqualTo(HttpHeaders.CorrelationId);
+    }
+
     public static IEnumerable<object[]> GenerateKnownHeaderNames()
     {
         yield return new object[] { HttpHeaders.CorrelationId };

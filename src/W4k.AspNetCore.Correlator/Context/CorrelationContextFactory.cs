@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -13,6 +12,7 @@ namespace W4k.AspNetCore.Correlator.Context;
 internal class CorrelationContextFactory : ICorrelationContextFactory
 {
     private readonly CorrelatorOptions _options;
+    private readonly string[] _readFrom;
     private readonly ICorrelationValidator? _validator;
     private readonly ILogger<CorrelationContextFactory> _logger;
 
@@ -27,6 +27,7 @@ internal class CorrelationContextFactory : ICorrelationContextFactory
         ILogger<CorrelationContextFactory> logger)
     {
         _options = options.Value;
+        _readFrom = _options.ReadFrom.ToArray();
         _validator = validator;
         _logger = logger;
     }
@@ -58,14 +59,7 @@ internal class CorrelationContextFactory : ICorrelationContextFactory
         [NotNullWhen(true)] out string? headerName,
         [NotNullWhen(true)] out string? headerValue)
     {
-        if (requestHeaders.Count == 0)
-        {
-            headerName = headerValue = null;
-            return false;
-        }
-
-        var headerNames = CollectionsMarshal.AsSpan(_options.ReadFrom);
-        foreach (var header in headerNames)
+        foreach (var header in _readFrom)
         {
             if (!requestHeaders.TryGetValue(header, out var values))
             {
