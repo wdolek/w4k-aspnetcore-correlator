@@ -1,15 +1,18 @@
+using System;
+
 namespace W4k.AspNetCore.Correlator.Context;
 
-internal class CorrelationScope : ICorrelationScope
+internal readonly struct CorrelationScope : IDisposable
 {
     private readonly CorrelationContextContainer _container;
 
-    public CorrelationScope(CorrelationContextContainer container)
+    public CorrelationScope(CorrelationContextContainer container, CorrelationContext correlationContext)
     {
         _container = container;
+        CorrelationContext = correlationContext;
     }
 
-    public CorrelationContext CorrelationContext => _container.CorrelationContext;
+    public CorrelationContext CorrelationContext { get; }
 
-    public void Dispose() => _container.Dispose();
+    public void Dispose() => _container?.Dispose();
 }

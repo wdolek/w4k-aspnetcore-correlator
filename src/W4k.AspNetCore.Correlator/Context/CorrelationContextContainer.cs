@@ -19,11 +19,12 @@ internal class CorrelationContextContainer
 
     public CorrelationContext CorrelationContext => LocalContext.Value ?? EmptyCorrelationContext.Instance;
 
-    public ICorrelationScope CreateScope(HttpContext httpContext)
+    public CorrelationScope CreateScope(HttpContext httpContext)
     {
-        LocalContext.Value = _correlationContextFactory.CreateContext(httpContext);
+        var correlationContext = _correlationContextFactory.CreateContext(httpContext) ?? EmptyCorrelationContext.Instance;
+        LocalContext.Value = correlationContext;
 
-        return new CorrelationScope(this);
+        return new CorrelationScope(this, correlationContext);
     }
 
     public void Dispose() => LocalContext.Value = null;
