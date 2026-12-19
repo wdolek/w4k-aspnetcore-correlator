@@ -21,10 +21,10 @@ public class CorrelatedLoggerStateTests
         await Assert.That(state.ToString()).IsEqualTo("CorrelationKey:correlation_id");
 
         await Assert.That(state).IsAssignableTo<IEnumerable<KeyValuePair<string, object>>>();
-        await Assert.That(state).IsAssignableTo<IReadOnlyList<KeyValuePair<string, object>>>();
-        await Assert.That(state.Count).IsEqualTo(1);
-        await Assert.That(state[0].Key).IsEqualTo(correlationKey);
-        await Assert.That(state[0].Value).IsEqualTo(correlationId);
+        var readOnlyList = await Assert.That(state).IsAssignableTo<IReadOnlyList<KeyValuePair<string, object>>>();
+        await Assert.That(readOnlyList!.Count).IsEqualTo(1);
+        await Assert.That(readOnlyList[0].Key).IsEqualTo(correlationKey);
+        await Assert.That(readOnlyList[0].Value).IsEqualTo(correlationId);
 
         var stateArray = state.ToArray();
         await Assert.That(stateArray).HasSingleItem();
@@ -38,7 +38,7 @@ public class CorrelatedLoggerStateTests
     public async Task Indexer_WhenOutOfRange_ExpectArgumentOutOfRangeException(int index)
     {
         // arrange
-        var state = new CorrelatedLoggerState("CorrelationKey", CorrelationId.FromString("correlation_id"));
+        IReadOnlyList<KeyValuePair<string, object>> state = new CorrelatedLoggerState("CorrelationKey", CorrelationId.FromString("correlation_id"));
 
         // act & assert
         await Assert.That(() => state[index]).Throws<ArgumentOutOfRangeException>();
