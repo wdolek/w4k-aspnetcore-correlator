@@ -19,7 +19,8 @@ internal static partial class LoggerExtensions
     [LoggerMessage(
         EventId = 103,
         Level = LogLevel.Information,
-        Message = "Replacing TraceIdentifier ({TraceIdentifier}) by correlation ID")]
+        Message = "Replacing TraceIdentifier ({TraceIdentifier}) by correlation ID",
+        SkipEnabledCheck = true)]
     public static partial void ReplacingTraceIdentifier(this ILogger logger, string traceIdentifier);
 
     [LoggerMessage(

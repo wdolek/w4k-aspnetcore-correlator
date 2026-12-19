@@ -66,7 +66,13 @@ internal class CorrelatorMiddleware
         // (causes correlation ID to appear in trace logs instead of generated trace ID)
         if (_options.ReplaceTraceIdentifier && !correlationId.IsEmpty)
         {
-            _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
+            // check log level before reading TraceIdentifier: Kestrel allocates it lazily on first access,
+            // and we are about to overwrite it anyway
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
+            }
+
             httpContext.TraceIdentifier = correlationId;
         }
 
