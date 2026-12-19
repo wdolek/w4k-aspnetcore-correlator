@@ -11,13 +11,13 @@ namespace W4k.AspNetCore.Correlator.Benchmarks.AlgorithmBenchmarks;
 [MemoryDiagnoser]
 [SimpleJob(RuntimeMoniker.Net10_0, baseline: true)]
 [SimpleJob(RuntimeMoniker.Net11_0)]
-[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByMethod)]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByParams)]
 public class LogValueSanitizerBenchmarks
 {
-    private const string SafeChars = "!#$&+-.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private const string SafeChars = "#+-.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private const string UnsafeChars = "<>/\r\n\t\b@'\"{}[]?\u00a2\u00a3\u20ac\u00a5¶Æ \u00ae\u00a9‹›«»バトル・ロワイアル";
 
-    private readonly string[] _correlationIds;
+    private string[] _correlationIds;
 
     [ParamsAllValues]
     public CorrelationIdLength Length { get; set; }
@@ -25,7 +25,8 @@ public class LogValueSanitizerBenchmarks
     [ParamsAllValues]
     public CorrelationIdContent Content { get; set; }
 
-    public LogValueSanitizerBenchmarks()
+    [GlobalSetup]
+    public void Setup()
     {
         _correlationIds = new string[1024];
 
@@ -56,7 +57,7 @@ public class LogValueSanitizerBenchmarks
         string last = null;
         foreach (var correlationId in _correlationIds)
         {
-            last = CorrelationIdValueSanitizer_Iterate.Sanitize(correlationId);
+            last = CorrelationIdValueSanitizer_HashSet.Sanitize(correlationId);
         }
 
         return last;
@@ -86,6 +87,66 @@ public class LogValueSanitizerBenchmarks
         return last;
     }
 
+    [Benchmark(Baseline = true, Description = "Master: multi-CopyTo + IndexOfAnyExcept(source)")]
+    public string SanitizeMaster_JumpToNextUnsafe()
+    {
+        string last = null;
+        foreach (var correlationId in _correlationIds)
+        {
+            last = Sanitizer_Master.Sanitize(correlationId);
+        }
+
+        return last;
+    }
+
+    [Benchmark(Description = "SingleCopy + IndexOfAnyExcept(buffer)")]
+    public string SanitizeSingleCopy_ScanBuffer()
+    {
+        string last = null;
+        foreach (var correlationId in _correlationIds)
+        {
+            last = Sanitizer_SingleCopy_ScanBuffer.Sanitize(correlationId);
+        }
+
+        return last;
+    }
+
+    [Benchmark(Description = "SingleCopy + IndexOfAnyExcept(source)")]
+    public string SanitizeSingleCopy_ScanSource()
+    {
+        string last = null;
+        foreach (var correlationId in _correlationIds)
+        {
+            last = Sanitizer_SingleCopy_ScanSource.Sanitize(correlationId);
+        }
+
+        return last;
+    }
+
+    [Benchmark(Description = "SingleCopy + scalar Contains(source)")]
+    public string SanitizeSingleCopy_ScalarContains()
+    {
+        string last = null;
+        foreach (var correlationId in _correlationIds)
+        {
+            last = Sanitizer_SingleCopy_ScalarContains.Sanitize(correlationId);
+        }
+
+        return last;
+    }
+
+    [Benchmark(Description = "PrefixCopy + scalar Contains(source)")]
+    public string SanitizePrefixCopy_ScalarContains()
+    {
+        string last = null;
+        foreach (var correlationId in _correlationIds)
+        {
+            last = Sanitizer_PrefixCopy_ScalarContains.Sanitize(correlationId);
+        }
+
+        return last;
+    }
+
     private static string GenerateCorrelationId(
         Faker faker,
         CorrelationIdLength correlationIdLength,
@@ -99,6 +160,15 @@ public class LogValueSanitizerBenchmarks
         {
             CorrelationIdContent.AllSafe =>
                 faker.Random.String2(minLength, maxLength, SafeChars),
+
+            CorrelationIdContent.SingleUnsafe =>
+                correlationIdLength == CorrelationIdLength.Short
+                    ? faker.Random.String2(minLength / 2, maxLength / 2, SafeChars)
+                        + " "
+                        + faker.Random.String2(minLength / 2, maxLength / 2, SafeChars)
+                    : faker.Random.String2(40, SafeChars)
+                        + " "
+                        + faker.Random.String2(minLength - 41, maxLength - 41, SafeChars),
 
             CorrelationIdContent.AllUnsafe =>
                 faker.Random.String2(minLength, maxLength, UnsafeChars),
@@ -127,6 +197,7 @@ public class LogValueSanitizerBenchmarks
     public enum CorrelationIdContent
     {
         AllSafe,
+        SingleUnsafe,
         AllUnsafe,
         Combined,
         FirstPartUnsafe,
@@ -342,6 +413,249 @@ file static class CorrelationIdValueSanitizer_SearchValues_JumpToNextUnsafe
 
             buffer[sourceIndex + nextUnsafeCharPos] = SanitizedChar;
             sourceIndex += nextUnsafeCharPos + 1;
+        }
+    }
+}
+
+file readonly ref struct BenchSanitizeState
+{
+    public BenchSanitizeState(ReadOnlySpan<char> source, int unsafeCharIndex)
+    {
+        Source = source;
+        UnsafeCharIndex = unsafeCharIndex;
+    }
+
+    public ReadOnlySpan<char> Source { get; }
+    public int UnsafeCharIndex { get; }
+}
+
+file static class Sanitizer_Master
+{
+    private const int MaxValueLength = 80;
+    private const char SanitizedChar = '*';
+
+    private static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create("#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~");
+
+    public static string Sanitize(string value)
+    {
+        var valueLength = Math.Min(value.Length, MaxValueLength);
+        var valueSpan = value.AsSpan(0, valueLength);
+
+        var firstUnsafeCharPosition = valueSpan.IndexOfAnyExcept(SafeCorrelationIdChars);
+        if (firstUnsafeCharPosition < 0)
+        {
+            return value.Length > MaxValueLength
+                ? valueSpan.ToString()
+                : value;
+        }
+
+        return string.Create(valueLength, new BenchSanitizeState(valueSpan, firstUnsafeCharPosition), CreateValue);
+    }
+
+    private static void CreateValue(Span<char> buffer, BenchSanitizeState state)
+    {
+        var source = state.Source;
+
+        var currentIdx = 0;
+        var unsafeCharIdx = state.UnsafeCharIndex;
+
+        do
+        {
+            source
+                .Slice(currentIdx, unsafeCharIdx - currentIdx)
+                .CopyTo(buffer.Slice(currentIdx));
+
+            buffer[unsafeCharIdx] = SanitizedChar;
+            currentIdx = unsafeCharIdx + 1;
+
+            unsafeCharIdx =
+                source
+                    .Slice(currentIdx)
+                    .IndexOfAnyExcept(SafeCorrelationIdChars);
+
+            unsafeCharIdx = unsafeCharIdx < 0
+                ? buffer.Length
+                : unsafeCharIdx + currentIdx;
+        }
+        while (unsafeCharIdx < buffer.Length);
+
+        if (currentIdx < buffer.Length)
+        {
+            source
+                .Slice(currentIdx)
+                .CopyTo(buffer.Slice(currentIdx));
+        }
+    }
+}
+
+file static class Sanitizer_SingleCopy_ScanBuffer
+{
+    private const int MaxValueLength = 80;
+    private const char SanitizedChar = '*';
+
+    private static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create("#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~");
+
+    public static string Sanitize(string value)
+    {
+        var valueLength = Math.Min(value.Length, MaxValueLength);
+        var valueSpan = value.AsSpan(0, valueLength);
+
+        var firstUnsafeCharPosition = valueSpan.IndexOfAnyExcept(SafeCorrelationIdChars);
+        if (firstUnsafeCharPosition < 0)
+        {
+            return value.Length > MaxValueLength
+                ? valueSpan.ToString()
+                : value;
+        }
+
+        return string.Create(valueLength, new BenchSanitizeState(valueSpan, firstUnsafeCharPosition), CreateValue);
+    }
+
+    private static void CreateValue(Span<char> buffer, BenchSanitizeState state)
+    {
+        state.Source.CopyTo(buffer);
+
+        var remaining = buffer.Slice(state.UnsafeCharIndex);
+        while (true)
+        {
+            remaining[0] = SanitizedChar;
+            remaining = remaining.Slice(1);
+
+            var nextUnsafeOffset = remaining.IndexOfAnyExcept(SafeCorrelationIdChars);
+            if (nextUnsafeOffset < 0)
+            {
+                break;
+            }
+
+            remaining = remaining.Slice(nextUnsafeOffset);
+        }
+    }
+}
+
+file static class Sanitizer_SingleCopy_ScanSource
+{
+    private const int MaxValueLength = 80;
+    private const char SanitizedChar = '*';
+
+    private static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create("#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~");
+
+    public static string Sanitize(string value)
+    {
+        var valueLength = Math.Min(value.Length, MaxValueLength);
+        var valueSpan = value.AsSpan(0, valueLength);
+
+        var firstUnsafeCharPosition = valueSpan.IndexOfAnyExcept(SafeCorrelationIdChars);
+        if (firstUnsafeCharPosition < 0)
+        {
+            return value.Length > MaxValueLength
+                ? valueSpan.ToString()
+                : value;
+        }
+
+        return string.Create(valueLength, new BenchSanitizeState(valueSpan, firstUnsafeCharPosition), CreateValue);
+    }
+
+    private static void CreateValue(Span<char> buffer, BenchSanitizeState state)
+    {
+        var source = state.Source;
+        source.CopyTo(buffer);
+
+        var idx = state.UnsafeCharIndex;
+        while (true)
+        {
+            buffer[idx] = SanitizedChar;
+            idx++;
+
+            var nextUnsafeOffset = source.Slice(idx).IndexOfAnyExcept(SafeCorrelationIdChars);
+            if (nextUnsafeOffset < 0)
+            {
+                break;
+            }
+
+            idx += nextUnsafeOffset;
+        }
+    }
+}
+
+file static class Sanitizer_SingleCopy_ScalarContains
+{
+    private const int MaxValueLength = 80;
+    private const char SanitizedChar = '*';
+
+    private static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create("#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~");
+
+    public static string Sanitize(string value)
+    {
+        var valueLength = Math.Min(value.Length, MaxValueLength);
+        var valueSpan = value.AsSpan(0, valueLength);
+
+        var firstUnsafeCharPosition = valueSpan.IndexOfAnyExcept(SafeCorrelationIdChars);
+        if (firstUnsafeCharPosition < 0)
+        {
+            return value.Length > MaxValueLength
+                ? valueSpan.ToString()
+                : value;
+        }
+
+        return string.Create(valueLength, new BenchSanitizeState(valueSpan, firstUnsafeCharPosition), CreateValue);
+    }
+
+    private static void CreateValue(Span<char> buffer, BenchSanitizeState state)
+    {
+        var source = state.Source;
+        source.CopyTo(buffer);
+        buffer[state.UnsafeCharIndex] = SanitizedChar;
+
+        for (var i = state.UnsafeCharIndex + 1; i < buffer.Length; i++)
+        {
+            if (!SafeCorrelationIdChars.Contains(source[i]))
+            {
+                buffer[i] = SanitizedChar;
+            }
+        }
+    }
+}
+
+file static class Sanitizer_PrefixCopy_ScalarContains
+{
+    private const int MaxValueLength = 80;
+    private const char SanitizedChar = '*';
+
+    private static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create("#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~");
+
+    public static string Sanitize(string value)
+    {
+        var valueLength = Math.Min(value.Length, MaxValueLength);
+        var valueSpan = value.AsSpan(0, valueLength);
+
+        var firstUnsafeCharPosition = valueSpan.IndexOfAnyExcept(SafeCorrelationIdChars);
+        if (firstUnsafeCharPosition < 0)
+        {
+            return value.Length > MaxValueLength
+                ? valueSpan.ToString()
+                : value;
+        }
+
+        return string.Create(valueLength, new BenchSanitizeState(valueSpan, firstUnsafeCharPosition), CreateValue);
+    }
+
+    private static void CreateValue(Span<char> buffer, BenchSanitizeState state)
+    {
+        var source = state.Source;
+        source.Slice(0, state.UnsafeCharIndex).CopyTo(buffer);
+        buffer[state.UnsafeCharIndex] = SanitizedChar;
+
+        for (var i = state.UnsafeCharIndex + 1; i < buffer.Length; i++)
+        {
+            var c = source[i];
+            buffer[i] = SafeCorrelationIdChars.Contains(c)
+                ? c
+                : SanitizedChar;
         }
     }
 }

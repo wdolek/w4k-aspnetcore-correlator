@@ -32,36 +32,15 @@ internal static class CorrelationIdValueSanitizer
     private static void CreateValue(Span<char> buffer, SanitizeState state)
     {
         var source = state.Source;
+        source.CopyTo(buffer);
+        buffer[state.UnsafeCharIndex] = SanitizedChar;
 
-        var currentIdx = 0;
-        var unsafeCharIdx = state.UnsafeCharIndex;
-
-        do
+        for (var i = state.UnsafeCharIndex + 1; i < buffer.Length; i++)
         {
-            source
-                .Slice(currentIdx, unsafeCharIdx - currentIdx)
-                .CopyTo(buffer.Slice(currentIdx));
-
-            buffer[unsafeCharIdx] = SanitizedChar;
-            currentIdx = unsafeCharIdx + 1;
-
-            unsafeCharIdx =
-                source
-                    .Slice(currentIdx)
-                    .IndexOfAnyExcept(SafeCorrelationIdChars);
-
-            unsafeCharIdx = unsafeCharIdx < 0
-                ? buffer.Length
-                : unsafeCharIdx + currentIdx;
-        }
-        while (unsafeCharIdx < buffer.Length);
-
-        // copy remaining chars
-        if (currentIdx < buffer.Length)
-        {
-            source
-                .Slice(currentIdx)
-                .CopyTo(buffer.Slice(currentIdx));
+            if (!SafeCorrelationIdChars.Contains(source[i]))
+            {
+                buffer[i] = SanitizedChar;
+            }
         }
     }
 
