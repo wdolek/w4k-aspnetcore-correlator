@@ -31,21 +31,16 @@ internal static class CorrelationIdValueSanitizer
 
     private static void CreateValue(Span<char> buffer, SanitizeState state)
     {
-        state.Source.CopyTo(buffer);
+        var source = state.Source;
+        source.CopyTo(buffer);
+        buffer[state.UnsafeCharIndex] = SanitizedChar;
 
-        var remaining = buffer.Slice(state.UnsafeCharIndex);
-        while (true)
+        for (var i = state.UnsafeCharIndex + 1; i < buffer.Length; i++)
         {
-            remaining[0] = SanitizedChar;
-            remaining = remaining.Slice(1);
-
-            var nextUnsafeOffset = remaining.IndexOfAnyExcept(SafeCorrelationIdChars);
-            if (nextUnsafeOffset < 0)
+            if (!SafeCorrelationIdChars.Contains(source[i]))
             {
-                break;
+                buffer[i] = SanitizedChar;
             }
-
-            remaining = remaining.Slice(nextUnsafeOffset);
         }
     }
 
