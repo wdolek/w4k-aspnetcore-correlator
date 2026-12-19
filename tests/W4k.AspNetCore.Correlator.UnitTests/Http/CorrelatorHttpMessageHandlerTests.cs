@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using W4k.AspNetCore.Correlator.Context;
 using W4k.AspNetCore.Correlator.Context.Types;
 using W4k.AspNetCore.Correlator.Options;
+using W4k.AspNetCore.Correlator.Validation;
 
 namespace W4k.AspNetCore.Correlator.Http;
 
@@ -97,6 +98,58 @@ public class CorrelatorHttpMessageHandlerTests
     }
 
     [Test]
+    public async Task Forward_KeepIncomingHeaderWithRegeneratedCorrelationId_ExpectIncomingHeader()
+    {
+        // arrange
+        var incomingHeader = "X-Incoming-Request-Id";
+        var propagationSettings = PropagationSettings.KeepIncomingHeaderName();
+
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(new RegeneratedCorrelationContext(
+                TestCorrelationId,
+                incomingHeader,
+                ValidationResult.Invalid("invalid")));
+
+        var handler = CreateMessageHandler(propagationSettings, _correlationContextAccessor.Object, AssertRequest);
+
+        // act & assert (via test delegating handler)
+        var client = new HttpClient(handler);
+        _ = await client.GetAsync("https://www.example.com/");
+        return;
+
+        async Task AssertRequest(HttpRequestMessage r)
+        {
+            await Assert.That(r.Headers.Contains(incomingHeader)).IsTrue();
+            await Assert.That(r.Headers.GetValues(incomingHeader)).Contains(TestCorrelationId.Value);
+        }
+    }
+
+    [Test]
+    [MethodDataSource(nameof(GenerateEmptyCorrelationCases))]
+    public async Task Forward_WhenCorrelationIdIsEmpty_ExpectNoCorrelationInRequestMessage(
+        PropagationSettings propagationSettings,
+        CorrelationContext correlationContext)
+    {
+        // arrange
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(correlationContext);
+
+        var handler = CreateMessageHandler(propagationSettings, _correlationContextAccessor.Object, AssertRequest);
+
+        // act & assert (via test delegating handler)
+        var client = new HttpClient(handler);
+        _ = await client.GetAsync("https://www.example.com/");
+        return;
+
+        async Task AssertRequest(HttpRequestMessage r)
+        {
+            await Assert.That(r.Headers).IsEmpty();
+        }
+    }
+
+    [Test]
     public async Task Forward_WhenForwardingDisabled_ExpectNoCorrelationInRequestMessage()
     {
         // arrange
@@ -112,6 +165,7 @@ public class CorrelatorHttpMessageHandlerTests
         // act & assert (via test delegating handler)
         var client = new HttpClient(handler);
         _ = await client.GetAsync("https://www.example.com/");
+        _correlationContextAccessor.CorrelationContext.WasNeverCalled();
         return;
 
         async Task AssertRequest(HttpRequestMessage r)
@@ -122,6 +176,37 @@ public class CorrelatorHttpMessageHandlerTests
                 await Assert.That(header.Value).DoesNotContain(TestCorrelationId.Value);
             }
         }
+    }
+
+    public static IEnumerable<object[]> GenerateEmptyCorrelationCases()
+    {
+        var invalidContext = new InvalidCorrelationContext(
+            "X-Incoming-Request-Id",
+            ValidationResult.Invalid("invalid"));
+
+        yield return new object[]
+        {
+            PropagationSettings.PropagateAs("X-MyRequest-Id"),
+            EmptyCorrelationContext.Instance,
+        };
+
+        yield return new object[]
+        {
+            PropagationSettings.PropagateAs("X-MyRequest-Id"),
+            invalidContext,
+        };
+
+        yield return new object[]
+        {
+            PropagationSettings.KeepIncomingHeaderName(),
+            EmptyCorrelationContext.Instance,
+        };
+
+        yield return new object[]
+        {
+            PropagationSettings.KeepIncomingHeaderName(),
+            invalidContext,
+        };
     }
 
     public static IEnumerable<object[]> GenerateIncomingCorrelationContext()
