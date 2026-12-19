@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -17,6 +18,7 @@ internal class CorrelatorMiddleware
     private readonly ICorrelationScopeFactory _scopeFactory;
     private readonly ICorrelationEmitter _emitter;
     private readonly ILogger _logger;
+    private readonly Func<object, Task> _emitCallback;
 
     public CorrelatorMiddleware(
         RequestDelegate next,
@@ -30,6 +32,7 @@ internal class CorrelatorMiddleware
         _scopeFactory = correlationScopeFactory;
         _emitter = correlationEmitter;
         _logger = logger;
+        _emitCallback = OnStartingEmit;
     }
 
     public async Task Invoke(HttpContext httpContext)
@@ -54,13 +57,14 @@ internal class CorrelatorMiddleware
             return;
         }
 
-        // emit correlation ID back to caller in response headers
-        if (_options.Emit.Settings != HeaderPropagation.NoPropagation)
-        {
-            httpContext.Response.OnStarting(e => ((ICorrelationEmitter)e).Emit(httpContext, correlationContext), _emitter);
-        }
-
         var correlationId = correlationContext.CorrelationId;
+
+        // emit correlation ID back to caller in response headers
+        if (_options.Emit.Settings != HeaderPropagation.NoPropagation
+            && (!correlationId.IsEmpty || _emitter is not CorrelationEmitter))
+        {
+            httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
+        }
 
         // assign correlation ID to ASP.NET `TraceIdentifier` property
         // (causes correlation ID to appear in trace logs instead of generated trace ID)
@@ -97,5 +101,24 @@ internal class CorrelatorMiddleware
         {
             await _next.Invoke(httpContext);
         }
+    }
+
+    private Task OnStartingEmit(object state)
+    {
+        var emitState = (EmitState)state;
+        return _emitter.Emit(emitState.HttpContext, emitState.CorrelationContext);
+    }
+
+    private sealed class EmitState
+    {
+        public EmitState(HttpContext httpContext, CorrelationContext correlationContext)
+        {
+            HttpContext = httpContext;
+            CorrelationContext = correlationContext;
+        }
+
+        public HttpContext HttpContext { get; }
+
+        public CorrelationContext CorrelationContext { get; }
     }
 }
