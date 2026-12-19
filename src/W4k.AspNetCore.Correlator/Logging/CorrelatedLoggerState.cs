@@ -1,20 +1,39 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 
 namespace W4k.AspNetCore.Correlator.Logging;
 
-internal sealed class CorrelatedLoggerState : IEnumerable<KeyValuePair<string, object>>
+internal sealed class CorrelatedLoggerState : IReadOnlyList<KeyValuePair<string, object>>
 {
-    private readonly List<KeyValuePair<string, object>> _value;
+    private readonly string _key;
+    private readonly CorrelationId _correlationId;
+    private string? _formatted;
 
     public CorrelatedLoggerState(string key, CorrelationId correlationId)
     {
-        _value = [new KeyValuePair<string, object>(key, correlationId)];
+        _key = key;
+        _correlationId = correlationId;
     }
 
-    public override string ToString() => $"{_value[0].Key}:{_value[0].Value}";
+    public int Count => 1;
 
-    public IEnumerator<KeyValuePair<string, object>> GetEnumerator() => _value.GetEnumerator();
+    public KeyValuePair<string, object> this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNotEqual(index, 0);
+            return new KeyValuePair<string, object>(_key, _correlationId);
+        }
+    }
 
-    IEnumerator IEnumerable.GetEnumerator() => _value.GetEnumerator();
+    public override string ToString() =>
+        _formatted ??= $"{_key}:{_correlationId.Value}";
+
+    public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+    {
+        yield return new KeyValuePair<string, object>(_key, _correlationId);
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
