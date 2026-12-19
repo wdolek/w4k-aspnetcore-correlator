@@ -55,6 +55,7 @@ public class CorrelationIdTests
         var correlationId = CorrelationId.FromString(value);
 
         await Assert.That(correlationId.IsEmpty).IsTrue();
+        await Assert.That(correlationId).IsSameReferenceAs(CorrelationId.Empty);
     }
 
     [Test]
