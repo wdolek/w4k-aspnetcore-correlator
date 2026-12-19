@@ -1,51 +1,30 @@
-using System;
 using Microsoft.Extensions.Logging;
 
 namespace W4k.AspNetCore.Correlator.Logging;
 
 internal static partial class LoggerExtensions
 {
-    private static readonly EventId CorrelatedRequestBeginEvent = new(101, nameof(CorrelatedRequestBegin));
+    [LoggerMessage(
+        EventId = 101,
+        Level = LogLevel.Debug,
+        Message = "Correlated request started")]
+    public static partial void CorrelatedRequestBegin(this ILogger logger);
 
-    private static readonly EventId CorrelatedRequestEndEvent = new(102, nameof(CorrelatedRequestEnd));
+    [LoggerMessage(
+        EventId = 102,
+        Level = LogLevel.Debug,
+        Message = "Correlated request finished")]
+    public static partial void CorrelatedRequestEnd(this ILogger logger);
 
-    private static readonly EventId ReplacingTraceIdentifierEvent = new(103, nameof(ReplacingTraceIdentifier));
+    [LoggerMessage(
+        EventId = 103,
+        Level = LogLevel.Information,
+        Message = "Replacing TraceIdentifier ({TraceIdentifier}) by correlation ID")]
+    public static partial void ReplacingTraceIdentifier(this ILogger logger, string traceIdentifier);
 
-    private static readonly EventId RejectingInvalidCorrelationEvent = new(104, nameof(RejectingInvalidCorrelation));
-
-    private static readonly Action<ILogger, Exception?> LogCorrelatedRequestBegin =
-        LoggerMessage.Define(
-            LogLevel.Debug,
-            CorrelatedRequestBeginEvent,
-            "Correlated request started");
-
-    private static readonly Action<ILogger, Exception?> LogCorrelatedRequestEnd =
-        LoggerMessage.Define(
-            LogLevel.Debug,
-            CorrelatedRequestEndEvent,
-            "Correlated request finished");
-
-    private static readonly Action<ILogger, string, Exception?> LogReplacingTraceIdentifier =
-        LoggerMessage.Define<string>(
-            LogLevel.Information,
-            ReplacingTraceIdentifierEvent,
-            "Replacing TraceIdentifier ({TraceIdentifier}) by correlation ID");
-
-    private static readonly Action<ILogger, Exception?> LogRejectingInvalidCorrelation =
-        LoggerMessage.Define(
-            LogLevel.Warning,
-            RejectingInvalidCorrelationEvent,
-            "Invalid correlation ID received, rejecting request");
-
-    public static void CorrelatedRequestBegin(this ILogger logger) =>
-        LogCorrelatedRequestBegin(logger, null);
-
-    public static void CorrelatedRequestEnd(this ILogger logger) =>
-        LogCorrelatedRequestEnd(logger, null);
-
-    public static void ReplacingTraceIdentifier(this ILogger logger, string traceIdentifier) =>
-        LogReplacingTraceIdentifier(logger, traceIdentifier, null);
-
-    public static void RejectingInvalidCorrelation(this ILogger logger) =>
-        LogRejectingInvalidCorrelation(logger, null);
+    [LoggerMessage(
+        EventId = 104,
+        Level = LogLevel.Warning,
+        Message = "Invalid correlation ID received, rejecting request")]
+    public static partial void RejectingInvalidCorrelation(this ILogger logger);
 }
