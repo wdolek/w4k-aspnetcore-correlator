@@ -66,10 +66,10 @@ public sealed class CorrelationId : IEquatable<CorrelationId>
     /// </summary>
     /// <param name="value">Correlation ID value.</param>
     /// <returns>
-    /// Returns new instance of <see cref="CorrelationId"/>, <see cref="Empty"/> if <paramref name="value"/> is <c>null</c>.
+    /// Returns new instance of <see cref="CorrelationId"/>, <see cref="Empty"/> if <paramref name="value"/> is <c>null</c> or empty.
     /// </returns>
     public static CorrelationId FromString(string? value) =>
-        value is null
+        string.IsNullOrEmpty(value)
             ? Empty
             : new CorrelationId(value);
 
