@@ -65,4 +65,32 @@ public class CorrelationContextContainerTests
         // assert
         await Assert.That(correlationContext).IsTypeOf<EmptyCorrelationContext>();
     }
+
+    [Test]
+    public async Task DisposeScope_ExpectCorrelationContextCleared()
+    {
+        // arrange
+        var httpContext = new DefaultHttpContext();
+        var correlationContext = new RequestCorrelationContext(CorrelationId.FromString("123"), HttpHeaders.CorrelationId);
+
+        _factory
+            .CreateContext(Any<HttpContext>())
+            .Returns(correlationContext);
+
+        var container = new CorrelationContextContainer(_factory.Object);
+        var scope = container.CreateScope(httpContext);
+
+        // act
+        scope.Dispose();
+
+        // assert
+        await Assert.That(container.CorrelationContext).IsSameReferenceAs(EmptyCorrelationContext.Instance);
+    }
+
+    [Test]
+    public async Task DisposeDefaultScope_ExpectNoException()
+    {
+        // act & assert
+        await Assert.That(() => default(CorrelationScope).Dispose()).ThrowsNothing();
+    }
 }

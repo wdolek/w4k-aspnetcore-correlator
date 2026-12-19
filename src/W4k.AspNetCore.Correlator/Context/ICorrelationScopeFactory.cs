@@ -14,5 +14,5 @@ internal interface ICorrelationScopeFactory
     /// <returns>
     /// Correlation scope.
     /// </returns>
-    ICorrelationScope CreateScope(HttpContext httpContext);
+    CorrelationScope CreateScope(HttpContext httpContext);
 }
