@@ -66,7 +66,11 @@ internal class CorrelatorMiddleware
         // (causes correlation ID to appear in trace logs instead of generated trace ID)
         if (_options.ReplaceTraceIdentifier && !correlationId.IsEmpty)
         {
-            _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
+            }
+
             httpContext.TraceIdentifier = correlationId;
         }
 
