@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using W4k.AspNetCore.Correlator.Context;
@@ -37,7 +36,7 @@ public sealed class CorrelatorHttpMessageHandler : DelegatingHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        HandleCorrelationIdForwarding(request.Headers);
+        HandleCorrelationIdForwarding(request);
 
         return base.SendAsync(request, cancellationToken);
     }
@@ -45,42 +44,32 @@ public sealed class CorrelatorHttpMessageHandler : DelegatingHandler
     /// <summary>
     /// Handles correlation ID forwarding.
     /// </summary>
-    /// <param name="requestHeaders">HTTP request headers.</param>
-    /// <returns>
-    /// HTTP request headers containing correlation ID (or unchanged, if forwarding not set).
-    /// </returns>
-    private HttpRequestHeaders HandleCorrelationIdForwarding(HttpRequestHeaders requestHeaders)
+    /// <param name="request">HTTP request message.</param>
+    private void HandleCorrelationIdForwarding(HttpRequestMessage request)
     {
         if (_settings.Settings == HeaderPropagation.NoPropagation)
         {
-            return requestHeaders;
+            return;
         }
 
         var correlationContext = _correlationContextAccessor.CorrelationContext;
-
-        return (_settings.Settings, correlationContext) switch
+        if (correlationContext.CorrelationId.IsEmpty)
         {
-            (HeaderPropagation.UsePredefinedHeaderName, _) =>
-                requestHeaders.AddHeaderIfNotSet(
-                    _settings.HeaderName,
-                    correlationContext.CorrelationId),
+            return;
+        }
 
-            (HeaderPropagation.KeepIncomingHeaderName, RequestCorrelationContext requestCorrelationContext) =>
-                requestHeaders.AddHeaderIfNotSet(
-                    requestCorrelationContext.Header,
-                    requestCorrelationContext.CorrelationId),
-
-            (HeaderPropagation.KeepIncomingHeaderName, GeneratedCorrelationContext generatedCorrelationContext) =>
-                requestHeaders.AddHeaderIfNotSet(
-                    _settings.HeaderName,
-                    generatedCorrelationContext.CorrelationId),
-
-            (HeaderPropagation.KeepIncomingHeaderName, RegeneratedCorrelationContext regeneratedCorrelationContext) =>
-                requestHeaders.AddHeaderIfNotSet(
-                    regeneratedCorrelationContext.Header,
-                    regeneratedCorrelationContext.CorrelationId),
-
-            _ => requestHeaders,
+        var headerName = (_settings.Settings, correlationContext) switch
+        {
+            (HeaderPropagation.UsePredefinedHeaderName, _) => _settings.HeaderName,
+            (HeaderPropagation.KeepIncomingHeaderName, RequestCorrelationContext requestCorrelationContext) => requestCorrelationContext.Header,
+            (HeaderPropagation.KeepIncomingHeaderName, GeneratedCorrelationContext) => _settings.HeaderName,
+            (HeaderPropagation.KeepIncomingHeaderName, RegeneratedCorrelationContext regeneratedCorrelationContext) => regeneratedCorrelationContext.Header,
+            _ => null,
         };
+
+        if (!string.IsNullOrEmpty(headerName))
+        {
+            request.Headers.AddHeaderIfNotSet(headerName, correlationContext.CorrelationId);
+        }
     }
 }
