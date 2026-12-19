@@ -12,9 +12,10 @@ namespace W4k.AspNetCore.Correlator.Context;
 internal class CorrelationContextFactory : ICorrelationContextFactory
 {
     private readonly CorrelatorOptions _options;
-    private readonly string[] _readFrom;
     private readonly ICorrelationValidator? _validator;
     private readonly ILogger<CorrelationContextFactory> _logger;
+
+    private readonly string[] _readFrom;
 
     public CorrelationContextFactory(IOptions<CorrelatorOptions> options, ILogger<CorrelationContextFactory> logger)
         : this(options, null, logger)
@@ -27,9 +28,10 @@ internal class CorrelationContextFactory : ICorrelationContextFactory
         ILogger<CorrelationContextFactory> logger)
     {
         _options = options.Value;
-        _readFrom = _options.ReadFrom.ToArray();
         _validator = validator;
         _logger = logger;
+
+        _readFrom = _options.ReadFrom.ToArray();
     }
 
     public CorrelationContext CreateContext(HttpContext httpContext)
