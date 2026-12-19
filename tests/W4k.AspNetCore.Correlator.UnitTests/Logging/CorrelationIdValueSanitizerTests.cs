@@ -16,6 +16,8 @@ public class CorrelationIdValueSanitizerTests
     [Arguments("\r \n \t \b", "*******")]
     [Arguments("バトル・ロワイアル", "*********")]
     [Arguments("\"%'()*,?@{}", "***********")]
+    [Arguments("!", "*")]
+    [Arguments("*", "*")]
     public async Task Sanitize_ExpectSanitizedValue(string input, string expected)
     {
         // act
@@ -26,16 +28,29 @@ public class CorrelationIdValueSanitizerTests
     }
 
     [Test]
-    public async Task Sanitize_ExpectSameReferenceForValidValue()
+    [Arguments("ValidValue")]
+    [Arguments("")]
+    public async Task Sanitize_ExpectSameReferenceForValidValue(string value)
     {
-        // arrange
-        var value = "ValidValue";
-
         // act
         var sanitizedValue = CorrelationIdValueSanitizer.Sanitize(value);
 
         // assert
         await Assert.That(sanitizedValue).IsSameReferenceAs(value);
+    }
+
+    [Test]
+    public async Task Sanitize_WhenUnsafeCharAtBoundary_ExpectSanitizedAndTruncated()
+    {
+        // unsafe char at last allowed index (79)
+        var boundaryInput = new string('a', 79) + "?";
+        var boundaryExpected = new string('a', 79) + "*";
+        await Assert.That(CorrelationIdValueSanitizer.Sanitize(boundaryInput)).IsEqualTo(boundaryExpected);
+
+        // unsafe char just past truncation boundary (index 80)
+        var pastBoundaryInput = new string('a', 80) + "?";
+        var pastBoundaryExpected = new string('a', 80);
+        await Assert.That(CorrelationIdValueSanitizer.Sanitize(pastBoundaryInput)).IsEqualTo(pastBoundaryExpected);
     }
 
     [Test]
