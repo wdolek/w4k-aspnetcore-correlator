@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using W4k.AspNetCore.Correlator.Logging;
 
 namespace W4k.AspNetCore.Correlator.Validation;
@@ -25,9 +24,6 @@ public sealed class CorrelationValuePatternValidator : ICorrelationValidator
     /// </summary>
     public const int DefaultMaxLength = 80;
 
-    private static readonly SearchValues<char> SafeCorrelationIdChars =
-        SearchValues.Create(CorrelationIdValueSanitizer.SafeCorrelationIdCharsString);
-
     private readonly int _maxLength;
 
     /// <summary>
@@ -52,7 +48,7 @@ public sealed class CorrelationValuePatternValidator : ICorrelationValidator
             return ValidationResult.Invalid($"Received value of length: {value.Length}, expecting max length {_maxLength}");
         }
 
-        return value.AsSpan().IndexOfAnyExcept(SafeCorrelationIdChars) >= 0
+        return value.AsSpan().IndexOfAnyExcept(CorrelationIdValueSanitizer.SafeCorrelationIdChars) >= 0
             ? ValidationResult.Invalid("Value contains characters outside of the allowed set")
             : ValidationResult.Valid;
     }

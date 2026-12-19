@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 
 namespace W4k.AspNetCore.Correlator.Logging;
 
@@ -7,7 +8,10 @@ internal static class CorrelationIdValueSanitizer
     internal const int MaxValueLength = 80;
     internal const char SanitizedChar = '*';
 
-    internal const string SafeCorrelationIdCharsString = "#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~";
+    private const string SafeCorrelationIdCharsString = "#+-./0123456789:=ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz|~";
+
+    internal static readonly SearchValues<char> SafeCorrelationIdChars =
+        SearchValues.Create(SafeCorrelationIdCharsString);
 
     public static string Sanitize(string value)
     {
@@ -60,9 +64,6 @@ internal static class CorrelationIdValueSanitizer
                 .CopyTo(buffer.Slice(currentIdx));
         }
     }
-
-    private static readonly System.Buffers.SearchValues<char> SafeCorrelationIdChars =
-        System.Buffers.SearchValues.Create(SafeCorrelationIdCharsString);
 
     private readonly ref struct SanitizeState
     {
