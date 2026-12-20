@@ -178,6 +178,110 @@ public class CorrelatorHttpMessageHandlerTests
         }
     }
 
+    [Test]
+    [MethodDataSource(nameof(GenerateIncomingCorrelationContext))]
+    public async Task Forward_Sync_PropagateAsPredefined_ExpectPredefinedHeader(CorrelationContext correlationContext)
+    {
+        // arrange
+        var outgoingHeader = "X-MyRequest-Id";
+        var propagationSettings = PropagationSettings.PropagateAs(outgoingHeader);
+
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(correlationContext);
+
+        HttpRequestMessage? capturedRequest = null;
+        var handler = CreateSyncMessageHandler(propagationSettings, _correlationContextAccessor.Object, r => capturedRequest = r);
+
+        // act
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.example.com/");
+        using var _ = client.Send(request);
+
+        // assert
+        await Assert.That(capturedRequest).IsNotNull();
+        await Assert.That(capturedRequest!.Headers.Contains(outgoingHeader)).IsTrue();
+        await Assert.That(capturedRequest.Headers.GetValues(outgoingHeader)).Contains(TestCorrelationId.Value);
+    }
+
+    [Test]
+    public async Task Forward_Sync_KeepIncomingHeader_ExpectIncomingHeader()
+    {
+        // arrange
+        var incomingHeader = HttpHeaders.RequestId;
+        var propagationSettings = PropagationSettings.KeepIncomingHeaderName();
+
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(new RequestCorrelationContext(TestCorrelationId, incomingHeader));
+
+        HttpRequestMessage? capturedRequest = null;
+        var handler = CreateSyncMessageHandler(propagationSettings, _correlationContextAccessor.Object, r => capturedRequest = r);
+
+        // act
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.example.com/");
+        using var _ = client.Send(request);
+
+        // assert
+        await Assert.That(capturedRequest).IsNotNull();
+        await Assert.That(capturedRequest!.Headers.Contains(incomingHeader)).IsTrue();
+        await Assert.That(capturedRequest.Headers.GetValues(incomingHeader)).Contains(TestCorrelationId.Value);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(GenerateEmptyCorrelationCases))]
+    public async Task Forward_Sync_WhenCorrelationIdIsEmpty_ExpectNoCorrelationInRequestMessage(
+        PropagationSettings propagationSettings,
+        CorrelationContext correlationContext)
+    {
+        // arrange
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(correlationContext);
+
+        HttpRequestMessage? capturedRequest = null;
+        var handler = CreateSyncMessageHandler(propagationSettings, _correlationContextAccessor.Object, r => capturedRequest = r);
+
+        // act
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.example.com/");
+        using var _ = client.Send(request);
+
+        // assert
+        await Assert.That(capturedRequest).IsNotNull();
+        await Assert.That(capturedRequest!.Headers).IsEmpty();
+    }
+
+    [Test]
+    public async Task Forward_Sync_WhenForwardingDisabled_ExpectNoCorrelationInRequestMessage()
+    {
+        // arrange
+        var incomingHeader = HttpHeaders.RequestId;
+        var propagationSettings = PropagationSettings.NoPropagation;
+
+        _correlationContextAccessor
+            .CorrelationContext
+            .Returns(new RequestCorrelationContext(TestCorrelationId, incomingHeader));
+
+        HttpRequestMessage? capturedRequest = null;
+        var handler = CreateSyncMessageHandler(propagationSettings, _correlationContextAccessor.Object, r => capturedRequest = r);
+
+        // act
+        using var client = new HttpClient(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://www.example.com/");
+        using var _ = client.Send(request);
+
+        // assert
+        _correlationContextAccessor.CorrelationContext.WasNeverCalled();
+        await Assert.That(capturedRequest).IsNotNull();
+        foreach (var header in capturedRequest!.Headers)
+        {
+            await Assert.That(header.Key).IsNotEqualTo(incomingHeader);
+            await Assert.That(header.Value).DoesNotContain(TestCorrelationId.Value);
+        }
+    }
+
     public static IEnumerable<object[]> GenerateEmptyCorrelationCases()
     {
         var invalidContext = new InvalidCorrelationContext(
@@ -231,6 +335,36 @@ public class CorrelatorHttpMessageHandlerTests
         {
             InnerHandler = new TestDelegatingHandler(assertRequest)
         };
+    }
+
+    private static CorrelatorHttpMessageHandler CreateSyncMessageHandler(
+        PropagationSettings propagationSettings,
+        ICorrelationContextAccessor contextAccessor,
+        Action<HttpRequestMessage> captureRequest)
+    {
+        return new CorrelatorHttpMessageHandler(propagationSettings, contextAccessor)
+        {
+            InnerHandler = new TestSyncDelegatingHandler(captureRequest)
+        };
+    }
+
+    private class TestSyncDelegatingHandler : DelegatingHandler
+    {
+        private readonly Action<HttpRequestMessage> _captureRequest;
+
+        public TestSyncDelegatingHandler(Action<HttpRequestMessage> captureRequest)
+        {
+            _captureRequest = captureRequest;
+        }
+
+        protected override HttpResponseMessage Send(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            _captureRequest(request);
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 
     private class TestDelegatingHandler : DelegatingHandler

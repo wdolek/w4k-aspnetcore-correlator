@@ -41,5 +41,6 @@ ValidationResult Validate(string? value);
 Correlator HTTP Message Handler extends [`DelegatingHandler`](https://docs.microsoft.com/en-us/dotnet/api/system.net.http.delegatinghandler).
 
 ```csharp
+HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
 Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 ```

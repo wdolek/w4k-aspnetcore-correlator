@@ -33,6 +33,15 @@ public sealed class CorrelatorHttpMessageHandler : DelegatingHandler
     }
 
     /// <inheritdoc />
+    protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        HandleCorrelationIdForwarding(request);
+
+        return base.Send(request, cancellationToken);
+    }
+
+    /// <inheritdoc />
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
