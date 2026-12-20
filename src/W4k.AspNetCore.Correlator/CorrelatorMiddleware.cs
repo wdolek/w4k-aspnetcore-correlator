@@ -57,14 +57,16 @@ internal class CorrelatorMiddleware
             return;
         }
 
-        var correlationId = correlationContext.CorrelationId;
-
         // emit correlation ID back to caller in response headers
-        if (_options.Emit.Settings != HeaderPropagation.NoPropagation
-            && (!correlationId.IsEmpty || _emitter is not CorrelationEmitter))
+        // (reuse cached _emitCallback delegate to avoid a per-request closure + delegate allocation;
+        // EmitState carries both HttpContext and CorrelationContext because OnStarting may fire
+        // after the correlation scope exits, e.g. on empty-body responses)
+        if (_options.Emit.Settings != HeaderPropagation.NoPropagation)
         {
             httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
         }
+
+        var correlationId = correlationContext.CorrelationId;
 
         // assign correlation ID to ASP.NET `TraceIdentifier` property
         // (causes correlation ID to appear in trace logs instead of generated trace ID)

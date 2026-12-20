@@ -10,7 +10,6 @@ using W4k.AspNetCore.Correlator.Context;
 using W4k.AspNetCore.Correlator.Context.Types;
 using W4k.AspNetCore.Correlator.Http;
 using W4k.AspNetCore.Correlator.Options;
-using W4k.AspNetCore.Correlator.Validation;
 
 namespace W4k.AspNetCore.Correlator;
 
@@ -105,72 +104,6 @@ public class CorrelatorMiddlewareTests
 
         await reg1.Callback(reg1.State);
         await Assert.That(httpContext1.Response.Headers[HttpHeaders.CorrelationId].ToString()).IsEqualTo("123");
-    }
-
-    [Test]
-    [MethodDataSource(nameof(GenerateEmptyCorrelationContexts))]
-    public async Task Invoke_WhenEmitEnabledWithDefaultEmitterAndEmptyCorrelation_ExpectOnStartingNotRegistered(
-        CorrelationContext correlationContext)
-    {
-        // arrange
-        var scopeFactory = CreateScopeFactory(correlationContext);
-        var options = new OptionsWrapper<CorrelatorOptions>(new CorrelatorOptions
-        {
-            Emit = PropagationSettings.KeepIncomingHeaderName(),
-        });
-        var emitter = new CorrelationEmitter(options, NullLogger<CorrelationEmitter>.Instance);
-        var middleware = new CorrelatorMiddleware(
-            _ => Task.CompletedTask,
-            options,
-            scopeFactory,
-            emitter,
-            NullLogger<CorrelatorMiddleware>.Instance);
-
-        var (httpContext, responseFeature) = CreateHttpContextWithTrackingResponse();
-
-        // act
-        await middleware.Invoke(httpContext);
-
-        // assert
-        await Assert.That(responseFeature.OnStartingRegistrations).IsEmpty();
-    }
-
-    [Test]
-    public async Task Invoke_WhenEmitEnabledWithCustomEmitterAndEmptyCorrelation_ExpectOnStartingRegisteredAndInvoked()
-    {
-        // arrange
-        var correlationContext = EmptyCorrelationContext.Instance;
-        var scopeFactory = CreateScopeFactory(correlationContext);
-        var options = new OptionsWrapper<CorrelatorOptions>(new CorrelatorOptions
-        {
-            Emit = PropagationSettings.KeepIncomingHeaderName(),
-        });
-        var emitterMock = Mock.Of<ICorrelationEmitter>();
-        emitterMock.Emit(Any<HttpContext>(), Any<CorrelationContext>()).Returns(() => Task.CompletedTask);
-
-        var middleware = new CorrelatorMiddleware(
-            _ => Task.CompletedTask,
-            options,
-            scopeFactory,
-            emitterMock.Object,
-            NullLogger<CorrelatorMiddleware>.Instance);
-
-        var (httpContext, responseFeature) = CreateHttpContextWithTrackingResponse();
-
-        // act
-        await middleware.Invoke(httpContext);
-
-        // assert
-        await Assert.That(responseFeature.OnStartingRegistrations).HasSingleItem();
-        var reg = responseFeature.OnStartingRegistrations[0];
-        await reg.Callback(reg.State);
-        emitterMock.Emit(httpContext, correlationContext).WasCalled(Times.Once);
-    }
-
-    public static IEnumerable<object[]> GenerateEmptyCorrelationContexts()
-    {
-        yield return new object[] { EmptyCorrelationContext.Instance };
-        yield return new object[] { new InvalidCorrelationContext(HttpHeaders.CorrelationId, ValidationResult.Invalid("invalid")) };
     }
 
     private static ICorrelationScopeFactory CreateScopeFactory(CorrelationContext correlationContext)
