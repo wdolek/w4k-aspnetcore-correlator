@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 
 namespace W4k.AspNetCore.Correlator.Validation;
@@ -66,5 +67,13 @@ public class CorrelationValuePatternValidatorTests
         // assert
         await Assert.That(validResult.IsValid).IsTrue();
         await Assert.That(invalidResult.IsValid).IsFalse();
+    }
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(-1)]
+    public void Ctor_WhenMaxLengthIsZeroOrNegative_ExpectThrow(int maxLength)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new CorrelationValuePatternValidator(maxLength));
     }
 }

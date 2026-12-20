@@ -94,6 +94,35 @@ namespace W4k.AspNetCore.Correlator
         /// <summary>
         /// Registers correlation validator.
         /// </summary>
+        /// <remarks>
+        /// Provided implementation of correlation validator is registered as singleton.
+        /// </remarks>
+        /// <typeparam name="T">Implementing type of correlation validator.</typeparam>
+        /// <param name="builder">Correlator builder.</param>
+        /// <returns>
+        /// Same instance of Correlator builder.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is <c>null</c>.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when trying to register correlation validator second time.</exception>
+        public static ICorrelatorBuilder WithValidator<T>(this ICorrelatorBuilder builder)
+            where T : class, ICorrelationValidator
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+
+            if (builder.Services.Any(svc => svc.ServiceType == typeof(ICorrelationValidator)))
+            {
+                ThrowHelper.ThrowInvalidOpException(
+                    $"Correlation validator ({typeof(ICorrelationValidator).FullName} -> {typeof(T).FullName}) has been already registered, only one validator is supported.");
+            }
+
+            builder.Services.AddSingleton<ICorrelationValidator, T>();
+
+            return builder;
+        }
+
+        /// <summary>
+        /// Registers correlation validator.
+        /// </summary>
         /// <typeparam name="T">Implementing type of correlation validator.</typeparam>
         /// <param name="builder">Correlator builder.</param>
         /// <param name="validator">Instance of correlation validator.</param>
@@ -105,6 +134,7 @@ namespace W4k.AspNetCore.Correlator
         public static ICorrelatorBuilder WithValidator<T>(this ICorrelatorBuilder builder, T validator)
             where T : ICorrelationValidator
         {
+            ArgumentNullException.ThrowIfNull(builder);
             ArgumentNullException.ThrowIfNull(validator);
 
             if (builder.Services.Any(svc => svc.ServiceType == typeof(ICorrelationValidator)))

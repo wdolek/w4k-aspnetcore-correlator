@@ -30,8 +30,11 @@ public sealed class CorrelationValuePatternValidator : ICorrelationValidator
     /// Initializes a new instance of the <see cref="CorrelationValuePatternValidator"/> class.
     /// </summary>
     /// <param name="maxLength">Maximum length of correlation ID, <see cref="DefaultMaxLength"/> when not provided.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxLength"/> is less than or equal to zero.</exception>
     public CorrelationValuePatternValidator(int maxLength = DefaultMaxLength)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLength);
+
         _maxLength = maxLength;
     }
 
