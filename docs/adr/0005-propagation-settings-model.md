@@ -41,8 +41,9 @@ HTTP client without touching global options.
   constructible through the public API.
 - **Positive:** one mental model for response emission and request forwarding.
 - **Positive:** equality makes options comparison and testing straightforward.
-- **Negative:** `default(PropagationSettings)` silently behaves as
-  `UsePredefinedHeaderName` + `X-Correlation-Id` (via the `HeaderName` null-fallback) instead of
-  `NoPropagation` - a subtle trap for consumers constructing the struct via `default`.
+- **Negative:** `default(PropagationSettings)` has `Settings == 0` (`NoPropagation`, so it does
+  not propagate headers), while `HeaderName` falls back to `X-Correlation-Id` instead of
+  `string.Empty`. This makes `default(PropagationSettings) != PropagationSettings.NoPropagation`
+  and can mislead code that reads `HeaderName` without checking `Settings` / `IsEnabled`.
 - **Negative:** mode dispatch happens via switch on `(Settings, context type)` tuples in emitter
   and handler; adding a mode touches several places.

@@ -56,7 +56,7 @@ public sealed class CorrelatorHttpMessageHandler : DelegatingHandler
     /// <param name="request">HTTP request message.</param>
     private void HandleCorrelationIdForwarding(HttpRequestMessage request)
     {
-        if (_settings.Settings == HeaderPropagation.NoPropagation)
+        if (!_settings.IsEnabled)
         {
             return;
         }
