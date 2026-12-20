@@ -121,7 +121,10 @@ ID and the request is processed without correlation. This behavior can be change
 
 Correlation header values are attacker-controlled input. Without a registered validator, any
 received value is accepted and propagated further: returned to the caller, forwarded to
-subsequent requests and written to logs. For internet-facing APIs, register the shipped
+subsequent requests and written to logs. Enabling `ReplaceTraceIdentifier` also writes the raw
+value into ASP.NET Core diagnostics outside Correlator's log sanitizer (see
+[Replace Trace Identifier](docs/configuration.md#replace-trace-identifier)), so validation is
+especially important when that option is enabled. For internet-facing APIs, register the shipped
 default validator:
 
 ```csharp

@@ -185,6 +185,13 @@ Property `ReplaceTraceIdentifier`, of type `bool`.
 
 Indicates whether received/generated correlation ID should overwrite ASP.NET Trace Identifier.
 
+> **Security note:** Enabling `ReplaceTraceIdentifier` writes the raw correlation ID directly to
+> `HttpContext.TraceIdentifier`, which appears in ASP.NET Core's request logs, W3C logs, and
+> `Activity` diagnostics - outside the reach of Correlator's log value sanitizer (which only
+> protects Correlator's own log messages). When the API is reachable by untrusted clients,
+> combine `ReplaceTraceIdentifier = true` with a correlation validator (for example,
+> `.WithDefaultValidator()`).
+
 ### Logging scope
 
 Property `LoggingScope`, of type `LoggingScopeSettings`.
