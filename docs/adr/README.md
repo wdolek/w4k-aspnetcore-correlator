@@ -21,7 +21,7 @@ using the [MADR](https://adr.github.io/madr/) format (Markdown Any/Decision Reco
 | [0010](0010-public-api-governance.md) | Public API governance via analyzers and root-namespace extensions | Accepted |
 | [0011](0011-multi-targeting-strategy.md) | Multi-target current .NET support waves with version-locked extension packages | Accepted (amended 2026-11-11: net10.0/net11.0, framework-reference-only deps) |
 | [0012](0012-minimal-dependency-footprint.md) | Minimal dependency footprint - no hosting, lazy options validation | Accepted |
-| [0013](0013-opt-in-invalid-correlation-policy.md) | Opt-in policy for invalid correlation values (`OnInvalid`) | Accepted |
+| [0013](0013-opt-in-invalid-correlation-policy.md) | Opt-in policy for invalid correlation values (`InvalidValuePolicy`) | Accepted |
 | [0014](0014-single-async-state-machine-middleware.md) | Keep `CorrelatorMiddleware` as a single async state machine | Accepted |
 
 Proposals for changing or extending these decisions are tracked in [../plans](../plans).

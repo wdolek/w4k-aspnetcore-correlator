@@ -1,4 +1,4 @@
-# 13. Opt-in policy for handling invalid correlation values (`OnInvalid`)
+# 13. Opt-in policy for handling invalid correlation values (`InvalidValuePolicy`)
 
 - Status: Accepted
 - Date: 2026-09-09
@@ -30,11 +30,11 @@ behavior.
 - Keep single behavior (ADR 0004 as-is)
 - Always regenerate on invalid (breaking change)
 - Always reject on invalid (breaking change)
-- Opt-in policy on options (`CorrelatorOptions.OnInvalid`)
+- Opt-in policy on options (`CorrelatorOptions.InvalidValuePolicy`)
 
 ## Decision Outcome
 
-Chosen option: "Opt-in policy on options (`CorrelatorOptions.OnInvalid`)".
+Chosen option: "Opt-in policy on options (`CorrelatorOptions.InvalidValuePolicy`)".
 
 `InvalidCorrelationPolicy` with three values, default preserving existing behavior:
 
