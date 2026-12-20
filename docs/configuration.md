@@ -68,7 +68,7 @@ correlatorOptions.Factory = null;
 
 ### Read from headers
 
-Property `CorrelatorOptions.ReadFrom`, of type `ICollection<string>`.
+Property `CorrelatorOptions.ReadFrom`, of type `List<string>`.
 
 First header satisfying match is read. Collection must not be empty.
 
