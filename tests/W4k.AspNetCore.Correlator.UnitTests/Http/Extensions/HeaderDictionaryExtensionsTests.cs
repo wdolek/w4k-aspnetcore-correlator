@@ -51,4 +51,19 @@ public class HttpRequestHeadersExtensions
         // assert
         await Assert.That(headers).IsEmpty();
     }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    public async Task AddIfNotSet_WhenValueIsEmpty_ExpectNoChange(string? value)
+    {
+        // arrange
+        IHeaderDictionary headers = new HeaderDictionary();
+
+        // act
+        headers = headers.AddHeaderIfNotSet("X-Correlation-ID", value);
+
+        // assert
+        await Assert.That(headers).IsEmpty();
+    }
 }

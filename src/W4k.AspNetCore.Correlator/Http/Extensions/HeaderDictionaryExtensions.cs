@@ -6,9 +6,9 @@ namespace W4k.AspNetCore.Correlator.Http.Extensions;
 
 internal static class HeaderDictionaryExtensions
 {
-    public static IHeaderDictionary AddHeaderIfNotSet(this IHeaderDictionary headers, string? headerName, string value)
+    public static IHeaderDictionary AddHeaderIfNotSet(this IHeaderDictionary headers, string? headerName, string? value)
     {
-        if (string.IsNullOrEmpty(headerName))
+        if (string.IsNullOrEmpty(headerName) || string.IsNullOrEmpty(value))
         {
             return headers;
         }
