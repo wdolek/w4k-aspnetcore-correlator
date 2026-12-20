@@ -23,6 +23,11 @@ internal class CorrelationEmitter : ICorrelationEmitter
 
     public Task Emit(HttpContext httpContext, CorrelationContext correlationContext)
     {
+        if (correlationContext.CorrelationId.IsEmpty)
+        {
+            return Task.CompletedTask;
+        }
+
         var responseHeaderName = GetResponseHeaderName(_options.Emit, correlationContext);
         if (responseHeaderName is null)
         {

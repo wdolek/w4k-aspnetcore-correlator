@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using W4k.AspNetCore.Correlator.Context;
 using W4k.AspNetCore.Correlator.Context.Types;
 using W4k.AspNetCore.Correlator.Options;
 using W4k.AspNetCore.Correlator.Validation;
@@ -124,6 +126,36 @@ public class CorrelationEmitterTests
 
         // assert
         await Assert.That(httpContext.Response.Headers).DoesNotContainKey(incomingHeader);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(GenerateEmptyCorrelationCases))]
+    public async Task Emits_WhenCorrelationIdIsEmpty_ExpectNoHeaderEmitted(
+        PropagationSettings emitSettings,
+        CorrelationContext correlationContext)
+    {
+        // arrange
+        var options = CreateEmitOptions(emitSettings);
+        var httpContext = new DefaultHttpContext();
+
+        // act
+        var emitter = new CorrelationEmitter(options, _logger);
+        await emitter.Emit(httpContext, correlationContext);
+
+        // assert
+        await Assert.That(httpContext.Response.Headers).IsEmpty();
+    }
+
+    public static IEnumerable<object[]> GenerateEmptyCorrelationCases()
+    {
+        var invalidContext = new InvalidCorrelationContext(
+            HttpHeaders.CorrelationId,
+            ValidationResult.Invalid("invalid"));
+
+        yield return new object[] { PropagationSettings.PropagateAs(HttpHeaders.CorrelationId), EmptyCorrelationContext.Instance };
+        yield return new object[] { PropagationSettings.PropagateAs(HttpHeaders.CorrelationId), invalidContext };
+        yield return new object[] { PropagationSettings.KeepIncomingHeaderName(), EmptyCorrelationContext.Instance };
+        yield return new object[] { PropagationSettings.KeepIncomingHeaderName(), invalidContext };
     }
 
     private static IOptions<CorrelatorOptions> CreateEmitOptions(PropagationSettings emitSettings)
