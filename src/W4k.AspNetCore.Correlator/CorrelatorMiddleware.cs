@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,8 @@ internal class CorrelatorMiddleware
     private readonly ICorrelationEmitter _emitter;
     private readonly ILogger _logger;
 
+    private readonly Func<object, Task> _emitCallback;
+
     public CorrelatorMiddleware(
         RequestDelegate next,
         IOptions<CorrelatorOptions> options,
@@ -30,6 +33,8 @@ internal class CorrelatorMiddleware
         _scopeFactory = correlationScopeFactory;
         _emitter = correlationEmitter;
         _logger = logger;
+
+        _emitCallback = OnStartingEmit;
     }
 
     public async Task Invoke(HttpContext httpContext)
@@ -55,9 +60,12 @@ internal class CorrelatorMiddleware
         }
 
         // emit correlation ID back to caller in response headers
+        // (reuse cached _emitCallback delegate to avoid a per-request closure + delegate allocation;
+        // EmitState carries both HttpContext and CorrelationContext because OnStarting may fire
+        // after the correlation scope exits, e.g. on empty-body responses)
         if (_options.Emit.Settings != HeaderPropagation.NoPropagation)
         {
-            httpContext.Response.OnStarting(e => ((ICorrelationEmitter)e).Emit(httpContext, correlationContext), _emitter);
+            httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
         }
 
         var correlationId = correlationContext.CorrelationId;
@@ -97,5 +105,24 @@ internal class CorrelatorMiddleware
         {
             await _next.Invoke(httpContext);
         }
+    }
+
+    private Task OnStartingEmit(object state)
+    {
+        var emitState = (EmitState)state;
+        return _emitter.Emit(emitState.HttpContext, emitState.CorrelationContext);
+    }
+
+    private sealed class EmitState
+    {
+        public EmitState(HttpContext httpContext, CorrelationContext correlationContext)
+        {
+            HttpContext = httpContext;
+            CorrelationContext = correlationContext;
+        }
+
+        public HttpContext HttpContext { get; }
+
+        public CorrelationContext CorrelationContext { get; }
     }
 }

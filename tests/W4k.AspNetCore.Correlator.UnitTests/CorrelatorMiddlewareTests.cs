@@ -69,11 +69,56 @@ public class CorrelatorMiddlewareTests
         await Assert.That(logger.Events).Contains(new EventId(103, "ReplacingTraceIdentifier"));
     }
 
+    [Test]
+    public async Task Invoke_WhenEmitEnabledWithValue_ExpectCachedCallbackAndEmittedHeader()
+    {
+        // arrange
+        var correlationContext = new RequestCorrelationContext(CorrelationId.FromString("123"), HttpHeaders.CorrelationId);
+        var scopeFactory = CreateScopeFactory(correlationContext);
+        var options = new OptionsWrapper<CorrelatorOptions>(new CorrelatorOptions
+        {
+            Emit = PropagationSettings.KeepIncomingHeaderName(),
+        });
+        var emitter = new CorrelationEmitter(options, NullLogger<CorrelationEmitter>.Instance);
+        var middleware = new CorrelatorMiddleware(
+            _ => Task.CompletedTask,
+            options,
+            scopeFactory,
+            emitter,
+            NullLogger<CorrelatorMiddleware>.Instance);
+
+        var (httpContext1, responseFeature1) = CreateHttpContextWithTrackingResponse();
+        var (httpContext2, responseFeature2) = CreateHttpContextWithTrackingResponse();
+
+        // act
+        await middleware.Invoke(httpContext1);
+        await middleware.Invoke(httpContext2);
+
+        // assert
+        await Assert.That(responseFeature1.OnStartingRegistrations).HasSingleItem();
+        await Assert.That(responseFeature2.OnStartingRegistrations).HasSingleItem();
+
+        var reg1 = responseFeature1.OnStartingRegistrations[0];
+        var reg2 = responseFeature2.OnStartingRegistrations[0];
+        await Assert.That(reg2.Callback).IsSameReferenceAs(reg1.Callback);
+
+        await reg1.Callback(reg1.State);
+        await Assert.That(httpContext1.Response.Headers[HttpHeaders.CorrelationId].ToString()).IsEqualTo("123");
+    }
+
     private static ICorrelationScopeFactory CreateScopeFactory(CorrelationContext correlationContext)
     {
         var contextFactory = Mock.Of<ICorrelationContextFactory>();
         contextFactory.CreateContext(Any<HttpContext>()).Returns(correlationContext);
         return new CorrelationContextContainer(contextFactory.Object);
+    }
+
+    private static (DefaultHttpContext HttpContext, TrackingHttpResponseFeature ResponseFeature) CreateHttpContextWithTrackingResponse()
+    {
+        var httpContext = new DefaultHttpContext();
+        var responseFeature = new TrackingHttpResponseFeature();
+        httpContext.Features.Set<IHttpResponseFeature>(responseFeature);
+        return (httpContext, responseFeature);
     }
 
     private sealed class TrackingRequestIdentifierFeature : IHttpRequestIdentifierFeature
@@ -123,5 +168,13 @@ public class CorrelatorMiddlewareTests
         {
             Events.Add(eventId);
         }
+    }
+
+    private sealed class TrackingHttpResponseFeature : HttpResponseFeature
+    {
+        public List<(Func<object, Task> Callback, object State)> OnStartingRegistrations { get; } = [];
+
+        public override void OnStarting(Func<object, Task> callback, object state) =>
+            OnStartingRegistrations.Add((callback, state));
     }
 }
