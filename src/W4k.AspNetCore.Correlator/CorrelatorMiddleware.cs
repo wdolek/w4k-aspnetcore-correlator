@@ -43,68 +43,52 @@ internal class CorrelatorMiddleware
 
         using (var correlationScope = _scopeFactory.CreateScope(httpContext))
         {
-            await Invoke(httpContext, correlationScope.CorrelationContext);
+            var correlationContext = correlationScope.CorrelationContext;
+
+            // reject request with invalid correlation ID before processing
+            if (_options.InvalidValuePolicy == InvalidCorrelationPolicy.Reject && correlationContext is InvalidCorrelationContext)
+            {
+                _logger.RejectingInvalidCorrelation();
+                httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
+            }
+            else
+            {
+                // emit correlation ID back to caller in response headers
+                // (reuse cached _emitCallback delegate to avoid a per-request closure + delegate allocation;
+                // EmitState carries both HttpContext and CorrelationContext because OnStarting may fire
+                // after the correlation scope exits, e.g. on empty-body responses)
+                if (_options.Emit.IsEnabled)
+                {
+                    httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
+                }
+
+                var correlationId = correlationContext.CorrelationId;
+
+                // assign correlation ID to ASP.NET `TraceIdentifier` property
+                // (causes correlation ID to appear in trace logs instead of generated trace ID)
+                if (_options.ReplaceTraceIdentifier && !correlationId.IsEmpty)
+                {
+                    // check log level before reading TraceIdentifier: Kestrel allocates it lazily on first access,
+                    // and we are about to overwrite it anyway
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
+                    }
+
+                    httpContext.TraceIdentifier = correlationId;
+                }
+
+                // create logging scope or await next middleware right away
+                // (state is shared via scope provider with other logger instances)
+                using var loggingScope = _options.LoggingScope.IncludeScope && !correlationId.IsEmpty
+                    ? _logger.BeginScope(new CorrelatedLoggerState(_options.LoggingScope.CorrelationKey, correlationId))
+                    : null;
+
+                await _next.Invoke(httpContext);
+            }
         }
 
         _logger.CorrelatedRequestEnd();
-    }
-
-    private async Task Invoke(HttpContext httpContext, CorrelationContext correlationContext)
-    {
-        // reject request with invalid correlation ID before processing
-        if (_options.InvalidValuePolicy == InvalidCorrelationPolicy.Reject && correlationContext is InvalidCorrelationContext)
-        {
-            _logger.RejectingInvalidCorrelation();
-            httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
-            return;
-        }
-
-        // emit correlation ID back to caller in response headers
-        // (reuse cached _emitCallback delegate to avoid a per-request closure + delegate allocation;
-        // EmitState carries both HttpContext and CorrelationContext because OnStarting may fire
-        // after the correlation scope exits, e.g. on empty-body responses)
-        if (_options.Emit.IsEnabled)
-        {
-            httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
-        }
-
-        var correlationId = correlationContext.CorrelationId;
-
-        // assign correlation ID to ASP.NET `TraceIdentifier` property
-        // (causes correlation ID to appear in trace logs instead of generated trace ID)
-        if (_options.ReplaceTraceIdentifier && !correlationId.IsEmpty)
-        {
-            // check log level before reading TraceIdentifier: Kestrel allocates it lazily on first access,
-            // and we are about to overwrite it anyway
-            if (_logger.IsEnabled(LogLevel.Information))
-            {
-                _logger.ReplacingTraceIdentifier(httpContext.TraceIdentifier);
-            }
-
-            httpContext.TraceIdentifier = correlationId;
-        }
-
-        // create logging scope or await next middleware right away
-        // (state is shared via scope provider with other logger instances)
-        if (_options.LoggingScope.IncludeScope && !correlationId.IsEmpty)
-        {
-            await InvokeWithLoggingScope(httpContext, _options.LoggingScope.CorrelationKey, correlationId);
-        }
-        else
-        {
-            await _next.Invoke(httpContext);
-        }
-    }
-
-    private async Task InvokeWithLoggingScope(
-        HttpContext httpContext,
-        string correlationKey,
-        CorrelationId correlationId)
-    {
-        using (_logger.BeginScope(new CorrelatedLoggerState(correlationKey, correlationId)))
-        {
-            await _next.Invoke(httpContext);
-        }
     }
 
     private Task OnStartingEmit(object state)

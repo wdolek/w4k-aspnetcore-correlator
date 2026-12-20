@@ -10,6 +10,7 @@ using W4k.AspNetCore.Correlator.Context;
 using W4k.AspNetCore.Correlator.Context.Types;
 using W4k.AspNetCore.Correlator.Http;
 using W4k.AspNetCore.Correlator.Options;
+using W4k.AspNetCore.Correlator.Validation;
 
 namespace W4k.AspNetCore.Correlator;
 
@@ -106,6 +107,87 @@ public class CorrelatorMiddlewareTests
         await Assert.That(httpContext1.Response.Headers[HttpHeaders.CorrelationId].ToString()).IsEqualTo("123");
     }
 
+    [Test]
+    public async Task Invoke_WhenLoggingScopeEnabledAndAsyncNext_ExpectLoggingScopeDisposedBeforeCorrelationScope()
+    {
+        // arrange
+        var correlationContext = new RequestCorrelationContext(CorrelationId.FromString("123"), HttpHeaders.CorrelationId);
+        var contextFactory = Mock.Of<ICorrelationContextFactory>();
+        contextFactory.CreateContext(Any<HttpContext>()).Returns(correlationContext);
+        var container = new CorrelationContextContainer(contextFactory.Object);
+
+        CorrelationContext? contextDuringLoggingScopeDispose = null;
+        var logger = new RecordingLogger<CorrelatorMiddleware>(
+            LogLevel.Debug,
+            onScopeDispose: () => contextDuringLoggingScopeDispose = container.CorrelationContext);
+
+        var options = new OptionsWrapper<CorrelatorOptions>(new CorrelatorOptions
+        {
+            LoggingScope = LoggingScopeSettings.IncludeLoggingScope(),
+        });
+
+        var middleware = new CorrelatorMiddleware(
+            async _ => await Task.Yield(),
+            options,
+            container,
+            Mock.Of<ICorrelationEmitter>().Object,
+            logger);
+
+        var httpContext = new DefaultHttpContext();
+
+        // act
+        await middleware.Invoke(httpContext);
+
+        // assert
+        await Assert.That(contextDuringLoggingScopeDispose).IsSameReferenceAs(correlationContext);
+        await Assert.That(container.CorrelationContext).IsSameReferenceAs(EmptyCorrelationContext.Instance);
+        await Assert.That(logger.Events).Contains(new EventId(101, "CorrelatedRequestBegin"));
+        await Assert.That(logger.Events).Contains(new EventId(102, "CorrelatedRequestEnd"));
+    }
+
+    [Test]
+    public async Task Invoke_WhenRejectPolicyAndInvalidContext_Expect400AndNextNotCalled()
+    {
+        // arrange
+        var invalidContext = new InvalidCorrelationContext(
+            HttpHeaders.CorrelationId,
+            ValidationResult.Invalid("invalid"));
+        var contextFactory = Mock.Of<ICorrelationContextFactory>();
+        contextFactory.CreateContext(Any<HttpContext>()).Returns(invalidContext);
+        var container = new CorrelationContextContainer(contextFactory.Object);
+
+        var logger = new RecordingLogger<CorrelatorMiddleware>(LogLevel.Debug);
+        var options = new OptionsWrapper<CorrelatorOptions>(new CorrelatorOptions
+        {
+            InvalidValuePolicy = InvalidCorrelationPolicy.Reject,
+        });
+
+        var nextCalled = false;
+        var middleware = new CorrelatorMiddleware(
+            _ =>
+            {
+                nextCalled = true;
+                return Task.CompletedTask;
+            },
+            options,
+            container,
+            Mock.Of<ICorrelationEmitter>().Object,
+            logger);
+
+        var httpContext = new DefaultHttpContext();
+
+        // act
+        await middleware.Invoke(httpContext);
+
+        // assert
+        await Assert.That(nextCalled).IsFalse();
+        await Assert.That(httpContext.Response.StatusCode).IsEqualTo(StatusCodes.Status400BadRequest);
+        await Assert.That(container.CorrelationContext).IsSameReferenceAs(EmptyCorrelationContext.Instance);
+        await Assert.That(logger.Events).Contains(new EventId(101, "CorrelatedRequestBegin"));
+        await Assert.That(logger.Events).Contains(new EventId(102, "CorrelatedRequestEnd"));
+        await Assert.That(logger.Events).Contains(new EventId(104, "RejectingInvalidCorrelation"));
+    }
+
     private static ICorrelationScopeFactory CreateScopeFactory(CorrelationContext correlationContext)
     {
         var contextFactory = Mock.Of<ICorrelationContextFactory>();
@@ -146,16 +228,19 @@ public class CorrelatorMiddlewareTests
     private sealed class RecordingLogger<T> : ILogger<T>
     {
         private readonly LogLevel _enabledLevel;
+        private readonly Action? _onScopeDispose;
 
-        public RecordingLogger(LogLevel enabledLevel)
+        public RecordingLogger(LogLevel enabledLevel, Action? onScopeDispose = null)
         {
             _enabledLevel = enabledLevel;
+            _onScopeDispose = onScopeDispose;
         }
 
         public List<EventId> Events { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
+            where TState : notnull =>
+            _onScopeDispose is null ? null : new CallbackDisposable(_onScopeDispose);
 
         public bool IsEnabled(LogLevel logLevel) => logLevel >= _enabledLevel;
 
@@ -167,6 +252,15 @@ public class CorrelatorMiddlewareTests
             Func<TState, Exception?, string> formatter)
         {
             Events.Add(eventId);
+        }
+
+        private sealed class CallbackDisposable : IDisposable
+        {
+            private readonly Action _onDispose;
+
+            public CallbackDisposable(Action onDispose) => _onDispose = onDispose;
+
+            public void Dispose() => _onDispose();
         }
     }
 
