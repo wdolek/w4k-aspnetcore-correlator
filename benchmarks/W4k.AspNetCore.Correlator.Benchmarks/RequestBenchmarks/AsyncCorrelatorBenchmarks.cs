@@ -13,11 +13,16 @@ using W4k.AspNetCore.Correlator.Options;
 
 namespace W4k.AspNetCore.Correlator.Benchmarks.RequestBenchmarks;
 
+/// <summary>
+/// Benchmarks <see cref="CorrelatorMiddleware"/> when downstream middleware suspends asynchronously.
+/// <see cref="AsyncDummyMiddleware"/> uses <see cref="Task.Yield"/> to guarantee suspension for
+/// deterministic <see cref="MemoryDiagnoserAttribute"/> allocation comparisons; ThreadPool
+/// scheduling introduces variance in absolute latency numbers.
+/// </summary>
 [MemoryDiagnoser]
 [SimpleJob(RuntimeMoniker.Net10_0, baseline: true)]
 [SimpleJob(RuntimeMoniker.Net11_0)]
-[CategoriesColumn]
-[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory, BenchmarkLogicalGroupRule.ByJob)]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByJob)]
 public class AsyncCorrelatorBenchmarks : IDisposable
 {
     private readonly IHost _defaultHost;
@@ -51,19 +56,17 @@ public class AsyncCorrelatorBenchmarks : IDisposable
     }
 
     [Benchmark(Baseline = true)]
-    [BenchmarkCategory("Default")]
     public async Task DefaultCorrelatorAsyncRequest()
     {
-        var requestMessage = RequestFactory.CreateCorrelatedRequest();
-        await _defaultClient.SendAsync(requestMessage);
+        using var requestMessage = RequestFactory.CreateCorrelatedRequest();
+        using var response = await _defaultClient.SendAsync(requestMessage);
     }
 
     [Benchmark]
-    [BenchmarkCategory("Configured")]
     public async Task ConfiguredCorrelatorAsyncRequest()
     {
-        var requestMessage = RequestFactory.CreateCorrelatedRequest();
-        await _configuredClient.SendAsync(requestMessage);
+        using var requestMessage = RequestFactory.CreateCorrelatedRequest();
+        using var response = await _configuredClient.SendAsync(requestMessage);
     }
 
     public void Dispose()
