@@ -1,2 +1,0 @@
-#nullable enable
-static W4k.AspNetCore.Correlator.CorrelatorBuilderExtensions.WithValidator<T>(this W4k.AspNetCore.Correlator.Extensions.DependencyInjection.ICorrelatorBuilder! builder) -> W4k.AspNetCore.Correlator.Extensions.DependencyInjection.ICorrelatorBuilder!
