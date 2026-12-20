@@ -5,6 +5,10 @@ namespace W4k.AspNetCore.Correlator;
 /// <summary>
 /// Request correlation ID.
 /// </summary>
+/// <remarks>
+/// Equality comparisons (<see cref="Equals(CorrelationId?)"/>, <c>==</c>, <c>!=</c>) and
+/// <see cref="GetHashCode"/> currently use <see cref="StringComparison.OrdinalIgnoreCase"/>.
+/// </remarks>
 public sealed class CorrelationId : IEquatable<CorrelationId>
 {
     /// <summary>
