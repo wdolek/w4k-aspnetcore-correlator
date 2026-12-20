@@ -27,20 +27,18 @@ builder.Services.AddDefaultCorrelator(options => { /* */ });
 ICorrelatorBuilder correlationBuilder = builder.Services.AddCorrelator();
 
 // or
-ICorrelatorBuilder correlationBuilder = builder.Services.AddCorrelator(options => { /* */ });
+correlationBuilder = builder.Services.AddCorrelator(options => { /* */ });
 ```
 
 ... and then either of:
 ```csharp
 // correlation context factory
 correlationBuilder.WithDefaultCorrelationContextFactory(); // default implementation
-correlationBuilder.WithCorrelationContextFactory<T>(); // type registration
-correlationBuilder.WithCorrelationContextFactory(T factory); // instance registration
+correlationBuilder.WithCorrelationContextFactory<MyLittleCorrelationContextFactory>(); // type registration
 
 // correlation emitter
 correlationBuilder.WithDefaultCorrelationEmitter(); // default implementation
-correlationBuilder.WithCorrelationEmitter<T>(); // type registration
-correlationBuilder.WithCorrelationEmitter(T emitter); // instance registration
+correlationBuilder.WithCorrelationEmitter<MyLittleCorrelationEmitter>(); // type registration
 ```
 
 Both `ICorrelationContextFactory` and `ICorrelationEmitter` are registered as singletons.
@@ -55,13 +53,13 @@ Optionally, you can register correlation validator like this (by default, no val
 ```csharp
 // shipped default validator: non-empty value, max 80 characters,
 // characters safe for logging only
-builder.WithDefaultValidator();
+correlationBuilder.WithDefaultValidator();
 
 // length-only validator
-builder.WithValidator(new CorrelationValueLengthValidator(64));
+correlationBuilder.WithValidator(new CorrelationValueLengthValidator(64));
 
 // custom validator resolved via DI
-builder.WithValidator<MyCorrelationValidator>();
+correlationBuilder.WithValidator<MyCorrelationValidator>();
 ```
 
 `ICorrelationValidator` is registered as singleton.
