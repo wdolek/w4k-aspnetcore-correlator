@@ -88,6 +88,40 @@ public class CorrelationContextContainerTests
     }
 
     [Test]
+    public async Task DisposeScope_WhenForkedTaskOutlivesScope_ExpectForkedTaskRetainsCorrelationContext()
+    {
+        // arrange
+        var httpContext = new DefaultHttpContext();
+        var correlationContext = new RequestCorrelationContext(CorrelationId.FromString("123"), HttpHeaders.CorrelationId);
+
+        _factory
+            .CreateContext(Any<HttpContext>())
+            .Returns(correlationContext);
+
+        var container = new CorrelationContextContainer(_factory.Object);
+        var scopeDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<CorrelationContext> childTask;
+
+        // act
+        using (container.CreateScope(httpContext))
+        {
+            childTask = Task.Run(async () =>
+            {
+                await scopeDisposed.Task;
+                return container.CorrelationContext;
+            });
+        }
+
+        // assert - caller's flow is cleared, forked flow retains the immutable context
+        await Assert.That(container.CorrelationContext).IsSameReferenceAs(EmptyCorrelationContext.Instance);
+
+        scopeDisposed.SetResult();
+        var childContext = await childTask;
+
+        await Assert.That(childContext).IsSameReferenceAs(correlationContext);
+    }
+
+    [Test]
     public async Task DisposeDefaultScope_ExpectNoException()
     {
         // act & assert

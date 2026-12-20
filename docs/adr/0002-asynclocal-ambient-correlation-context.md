@@ -44,8 +44,12 @@ scope (`CreateScope`), which sets the value, and `Dispose` clears it when the re
   the library's users; a measurable (small) hot-path cost, tracked in benchmarks.
 - **Negative:** ambient state can surprise users who fork execution flow - the correlation context
   "follows" child tasks, which may or may not be desired (e.g. fire-and-forget work).
-- **Negative:** consumers doing fire-and-forget work that outlives the request may see the scope
-  disposed underneath them (accessor then returns `EmptyCorrelationContext`).
+- **Negative:** because `CorrelationContextContainer` stores the immutable `CorrelationContext`
+  directly in `AsyncLocal<CorrelationContext?>` (without a mutable holder indirection), clearing
+  `LocalContext.Value` on `Dispose` affects only the request's execution flow - forked
+  fire-and-forget child tasks retain the captured `CorrelationContext` after scope disposal
+  (unlike `IHttpContextAccessor`). Callers that do not want correlation to flow into background
+  work must suppress execution context flow explicitly (e.g. `ExecutionContext.SuppressFlow()`).
 
 ## Pros and Cons of the Options
 

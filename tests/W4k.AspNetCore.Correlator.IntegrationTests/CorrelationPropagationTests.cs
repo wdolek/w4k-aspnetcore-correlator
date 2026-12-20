@@ -13,6 +13,7 @@ using W4k.AspNetCore.Correlator.Options;
 
 namespace W4k.AspNetCore.Correlator;
 
+[NotInParallel(nameof(CorrelationPropagationTests))]
 public sealed class CorrelationPropagationTests
 {
     private IHost _hostAlpha = null!;
@@ -79,6 +80,30 @@ public sealed class CorrelationPropagationTests
         await Assert.That(receivedValue).IsEqualTo($"X-Request-Id:{correlation}");
     }
 
+    [Test]
+    public async Task ForwardCorrelation_WhenUsingSyncSend_ExpectCorrelationSent()
+    {
+        // arrange
+        var correlation = "test-123";
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://localhost:8081/sync")
+        {
+            Headers =
+            {
+                { "X-Correlation-Id", correlation }
+            }
+        };
+
+        // act
+        using var httpClient = new HttpClient();
+
+        using var response = await httpClient.SendAsync(request);
+        var receivedValue = await response.Content.ReadAsStringAsync();
+
+        // assert
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(receivedValue).IsEqualTo($"X-Request-Id:{correlation}");
+    }
+
     [After(Test)]
     public async Task TearDownTestHosts()
     {
@@ -118,8 +143,18 @@ public sealed class CorrelationPropagationTests
             app.UseCorrelator();
             app.Run(async (context) =>
             {
-                var response = await httpClientFactory.CreateClient(BetaClientName).GetAsync("/");
-                var receivedValue = await response.Content.ReadAsStringAsync();
+                string receivedValue;
+                if (context.Request.Path == "/sync")
+                {
+                    using var outgoingRequest = new HttpRequestMessage(HttpMethod.Get, "/");
+                    using var response = httpClientFactory.CreateClient(BetaClientName).Send(outgoingRequest);
+                    receivedValue = await response.Content.ReadAsStringAsync();
+                }
+                else
+                {
+                    using var response = await httpClientFactory.CreateClient(BetaClientName).GetAsync("/");
+                    receivedValue = await response.Content.ReadAsStringAsync();
+                }
 
                 context.Response.Headers.Append("Content-Type", "text/plain");
                 await context.Response.WriteAsync(receivedValue);

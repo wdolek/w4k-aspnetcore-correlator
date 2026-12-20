@@ -129,6 +129,29 @@ public class CorrelationEmitterTests
     }
 
     [Test]
+    public async Task Emits_WhenResponseHeaderAlreadySet_ExpectExistingHeaderPreserved()
+    {
+        // arrange
+        var headerName = HttpHeaders.CorrelationId;
+        var options = CreateEmitOptions(PropagationSettings.KeepIncomingHeaderName());
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Response.Headers[headerName] = "app-value";
+
+        var correlationContext = new RequestCorrelationContext(
+            CorrelationId.FromString("123"),
+            headerName);
+
+        // act
+        var emitter = new CorrelationEmitter(options, _logger);
+        await emitter.Emit(httpContext, correlationContext);
+
+        // assert
+        await Assert.That(httpContext.Response.Headers[headerName]).HasSingleItem();
+        await Assert.That(httpContext.Response.Headers[headerName].ToString()).IsEqualTo("app-value");
+    }
+
+    [Test]
     [MethodDataSource(nameof(GenerateEmptyCorrelationCases))]
     public async Task Emits_WhenCorrelationIdIsEmpty_ExpectNoHeaderEmitted(
         PropagationSettings emitSettings,
