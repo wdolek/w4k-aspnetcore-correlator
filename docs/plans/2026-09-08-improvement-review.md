@@ -18,8 +18,8 @@ relevant and include concrete code locations.
 >
 > Re-reviewed: 2026-12-20 (later) - PRs #96-#103 merged (`master` at `5854057`), completing **P4**
 > (#97), **T1** (#98), **A7** (#99), **A1** (#100), docs fixes (#101), **S5** (#102, docs-only),
-> and **P5** (#103, with ADR 0014). **A2**, **A5**, and **T3** closed won't-do. Active sections
-> below track only the remaining open items.
+> and **P5** (#103, with ADR 0014). **S4**, **A2**, **A5**, and **T3** closed won't-do. Active
+> sections below track only the remaining `5.0.0` items.
 
 Guiding constraints (deliberate design decisions - not defects):
 
@@ -37,36 +37,9 @@ Guiding constraints (deliberate design decisions - not defects):
 
 | # | Finding | Area | Priority | Effort | Target |
 |---|---------|------|----------|--------|--------|
-| S4 | Invalid non-empty header value (e.g., CR/LF) reaching response emission fails as late 500 - opt-in skip only | Security | Medium | S | 4.x (optional - decision needed) |
 | P3 | `CorrelationId` equality/hashing is `OrdinalIgnoreCase` instead of `Ordinal` (interim XML doc open on `docs/xml-and-adr-polish`) | API/Perf | Medium | S | 5.0.0 (next major) |
 | A4 | `ICorrelationContextAccessor` silently returns `EmptyCorrelationContext` when middleware not used (interim XML doc open on `docs/xml-and-adr-polish`) | API/UX | Medium | S | 5.0.0 (next major) |
 | R2 | Remove 12 `[Obsolete]` extension forwarders in `W4k.AspNetCore.Correlator.Extensions*` (per ADR 0010) | Maintenance | Low | S | 5.0.0 (next major) |
-
----
-
-## Security
-
-Design context (ADR 0004): validation is deliberately opt-in. Trusted-network deployments - the
-library's primary audience - get a validation-free hot path; log injection via correlator's own
-output is already closed unconditionally by sanitization (ADR 0007).
-
-### S4. Invalid non-empty *value* reaching response emission fails late - optional feature only
-
-**Behavior change if implemented as unconditional skip** (today: 500 at response start; after:
-header silently skipped) - so not eligible as a default-path fix under the non-breaking policy.
-
-Empty correlation values are already skipped before emission (fixed in #94). However, if a
-non-empty value containing invalid characters (e.g., CR/LF) reaches `AddHeaderIfNotSet`
-(`HeaderDictionaryExtensions.cs`) without a validator registered, Kestrel rejects it only when the
-response starts - the `OnStarting` callback throwing produces a 500 with no useful diagnostics
-(covered by `ResponseEmissionTests` from #98).
-
-**Recommendation:**
-
-- Primary mitigation is already opt-in: register a validator on untrusted boundaries (S1/S2).
-- Decision needed: either close as won't-do (since Kestrel rejects CR/LF in HTTP/1.1 request headers
-  and `.WithDefaultValidator()` blocks unsafe values at ingress), or add an opt-in emitter setting
-  paired with an ADR-0008 amendment.
 
 ---
 
@@ -108,8 +81,7 @@ isolated in `DeprecatedApiTests.cs` in #82), per ADR 0010. **Breaking change** -
 
 ## Suggested sequencing
 
-1. **Decision (`4.x`):** decide whether to close **S4** as won't-do or keep as an optional feature.
-2. **Next major (`5.0.0`, breaking):** **P3** (`Ordinal` equality), **A4** (accessor semantics
+1. **Next major (`5.0.0`, breaking):** **P3** (`Ordinal` equality), **A4** (accessor semantics
    when middleware not used), **R2** (remove 12 `[Obsolete]` forwarders per ADR 0010).
 
 ---
@@ -123,6 +95,7 @@ isolated in `DeprecatedApiTests.cs` in #82), per ADR 0010. **Breaking change** -
 | S1 | Security guidance in README + `docs/configuration.md` and `.WithDefaultValidator()` one-liner | #76 (3.5.0) |
 | S2 | Opt-in `CorrelatorOptions.InvalidValuePolicy` (`KeepEmpty`/`GenerateNew`/`Reject`), `RegeneratedCorrelationContext`, middleware 400 on `Reject`, ADR 0013 | #80 (3.6.0) |
 | S3 | Header name validation in `PropagationSettings` and unconditionally for `ReadFrom` in `CorrelatorOptionsValidator` | #81 (3.7.0, tagged at `9a9c523`) |
+| S4 | **Closed - won't fix:** consumers can enable validation at ingress (`.WithDefaultValidator()`); without a validator, ASP.NET Core / Kestrel rejects invalid response header values natively (documented in `ResponseEmissionTests`, #98) | - |
 | S5 | Docs security warning for `ReplaceTraceIdentifier` in `docs/configuration.md` and `README.md` (no optional `SanitizeTraceIdentifier` code knob needed - `.WithDefaultValidator()` covers ingress) | #102 |
 | P1 | Cached `OnStarting` emit callback delegate (`_emitCallback`) + 2-field `EmitState` | #93 |
 | P2 | `CorrelatedLoggerState` explicit `IReadOnlyList<KeyValuePair<string, object>>` implementation (with BCL rationale comment) + lazily cached `ToString()` | #90 |
