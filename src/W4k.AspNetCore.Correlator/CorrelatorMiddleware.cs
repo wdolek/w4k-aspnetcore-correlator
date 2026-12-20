@@ -63,7 +63,7 @@ internal class CorrelatorMiddleware
         // (reuse cached _emitCallback delegate to avoid a per-request closure + delegate allocation;
         // EmitState carries both HttpContext and CorrelationContext because OnStarting may fire
         // after the correlation scope exits, e.g. on empty-body responses)
-        if (_options.Emit.Settings != HeaderPropagation.NoPropagation)
+        if (_options.Emit.IsEnabled)
         {
             httpContext.Response.OnStarting(_emitCallback, new EmitState(httpContext, correlationContext));
         }

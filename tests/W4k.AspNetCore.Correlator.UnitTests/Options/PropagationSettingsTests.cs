@@ -83,4 +83,20 @@ public class PropagationSettingsTests
         yield return new object[] { new PropagationSettings() };
         yield return new object[] { default(PropagationSettings) };
     }
+
+    [Test]
+    [MethodDataSource(nameof(GenerateIsEnabledCases))]
+    public async Task IsEnabled_ReturnsExpectedValue(PropagationSettings settings, bool expected)
+    {
+        await Assert.That(settings.IsEnabled).IsEqualTo(expected);
+    }
+
+    public static IEnumerable<object[]> GenerateIsEnabledCases()
+    {
+        yield return new object[] { PropagationSettings.NoPropagation, false };
+        yield return new object[] { default(PropagationSettings), false };
+        yield return new object[] { new PropagationSettings(), false };
+        yield return new object[] { PropagationSettings.PropagateAs("X-Test-Correlation-Id"), true };
+        yield return new object[] { PropagationSettings.KeepIncomingHeaderName(), true };
+    }
 }

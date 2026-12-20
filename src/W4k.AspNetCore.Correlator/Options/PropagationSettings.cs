@@ -6,6 +6,19 @@ namespace W4k.AspNetCore.Correlator.Options;
 /// <summary>
 /// Header propagation settings.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Prefer <see cref="NoPropagation"/>, <see cref="PropagateAs"/>, or <see cref="KeepIncomingHeaderName"/>
+/// over <c>default(PropagationSettings)</c>.
+/// </para>
+/// <para>
+/// While <c>default(PropagationSettings)</c> has <see cref="Settings"/> set to
+/// <see cref="HeaderPropagation.NoPropagation"/> and does not propagate headers, its
+/// <see cref="HeaderName"/> falls back to <see cref="HttpHeaders.CorrelationId"/> (whereas
+/// <see cref="NoPropagation"/> uses <see cref="string.Empty"/>), so it does not compare equal to
+/// <see cref="NoPropagation"/>.
+/// </para>
+/// </remarks>
 public readonly struct PropagationSettings : IEquatable<PropagationSettings>
 {
     /// <summary>
@@ -38,9 +51,16 @@ public readonly struct PropagationSettings : IEquatable<PropagationSettings>
     /// Gets custom header name (not set for all header propagation types).
     /// </summary>
     /// <remarks>
-    /// Defaults to <see cref="HttpHeaders.CorrelationId"/> if struct instantiated using <c>default</c>.
+    /// Defaults to <see cref="HttpHeaders.CorrelationId"/> when the struct is instantiated via
+    /// <c>default</c> (even though <see cref="Settings"/> is <see cref="HeaderPropagation.NoPropagation"/>).
+    /// Always check <see cref="Settings"/> before reading this property.
     /// </remarks>
     public string HeaderName => _headerName ?? HttpHeaders.CorrelationId;
+
+    /// <summary>
+    /// Gets a value indicating whether header propagation is enabled.
+    /// </summary>
+    internal bool IsEnabled => Settings != HeaderPropagation.NoPropagation;
 
     /// <summary>
     /// Performs equal comparison between two values.
