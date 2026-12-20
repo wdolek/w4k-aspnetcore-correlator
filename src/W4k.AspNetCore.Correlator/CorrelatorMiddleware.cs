@@ -18,6 +18,7 @@ internal class CorrelatorMiddleware
     private readonly ICorrelationScopeFactory _scopeFactory;
     private readonly ICorrelationEmitter _emitter;
     private readonly ILogger _logger;
+
     private readonly Func<object, Task> _emitCallback;
 
     public CorrelatorMiddleware(
@@ -32,6 +33,7 @@ internal class CorrelatorMiddleware
         _scopeFactory = correlationScopeFactory;
         _emitter = correlationEmitter;
         _logger = logger;
+
         _emitCallback = OnStartingEmit;
     }
 
