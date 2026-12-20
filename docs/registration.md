@@ -3,6 +3,7 @@
 Apart of registering default implementations of `ICorrelationContextFactory` and `ICorrelationEmitter`, you can
 also provide own implementation.
 
+<!-- snippet: registration-custom-chain -->
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,7 @@ builder.Services
 
 ### Simple registration
 
+<!-- snippet: registration-simple -->
 ```csharp
 builder.Services.AddDefaultCorrelator();
 
@@ -23,24 +25,25 @@ builder.Services.AddDefaultCorrelator(options => { /* */ });
 
 ### Custom registration
 
+<!-- snippet: registration-builder -->
 ```csharp
 ICorrelatorBuilder correlationBuilder = builder.Services.AddCorrelator();
 
 // or
-ICorrelatorBuilder correlationBuilder = builder.Services.AddCorrelator(options => { /* */ });
+correlationBuilder = builder.Services.AddCorrelator(options => { /* */ });
 ```
 
 ... and then either of:
+
+<!-- snippet: registration-components -->
 ```csharp
 // correlation context factory
 correlationBuilder.WithDefaultCorrelationContextFactory(); // default implementation
-correlationBuilder.WithCorrelationContextFactory<T>(); // type registration
-correlationBuilder.WithCorrelationContextFactory(T factory); // instance registration
+correlationBuilder.WithCorrelationContextFactory<MyLittleCorrelationContextFactory>(); // type registration
 
 // correlation emitter
 correlationBuilder.WithDefaultCorrelationEmitter(); // default implementation
-correlationBuilder.WithCorrelationEmitter<T>(); // type registration
-correlationBuilder.WithCorrelationEmitter(T emitter); // instance registration
+correlationBuilder.WithCorrelationEmitter<MyLittleCorrelationEmitter>(); // type registration
 ```
 
 Both `ICorrelationContextFactory` and `ICorrelationEmitter` are registered as singletons.
@@ -52,13 +55,14 @@ end up with exception.
 
 Optionally, you can register correlation validator like this (by default, no validator is registered):
 
+<!-- snippet: registration-validator -->
 ```csharp
 // shipped default validator: non-empty value, max 80 characters,
 // characters safe for logging only
-builder.WithDefaultValidator();
+correlationBuilder.WithDefaultValidator();
 
 // length-only validator
-builder.WithValidator(new CorrelationValueLengthValidator(64));
+correlationBuilder.WithValidator(new CorrelationValueLengthValidator(64));
 ```
 
 `ICorrelationValidator` is registered as singleton.

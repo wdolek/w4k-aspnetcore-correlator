@@ -26,6 +26,7 @@ Distributed tracing and trace context is built in .NET, You can get more insight
 
 ### Startup class
 
+<!-- snippet: readme-startup -->
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDefaultCorrelator();
@@ -44,6 +45,7 @@ app.Run();
 
 Correlation ID of current request is available via `ICorrelationContextAccessor.CorrelationContext`:
 
+<!-- snippet: readme-accessor -->
 ```csharp
 using W4k.AspNetCore.Correlator;
 using W4k.AspNetCore.Correlator.Context;
@@ -72,6 +74,7 @@ In order to pass correlation ID to subsequent requests, additional HTTP message 
 
 Add `CorrelatorHttpMessageHandler` to HTTP client's message handler pipeline like this:
 
+<!-- snippet: readme-forwarding -->
 ```csharp
 // named HTTP client
 builder.Services
@@ -107,6 +110,7 @@ turned off. In order to turn validation on, implementation of `ICorrelationValid
 Correlator is shipped with lightweight validator, `CorrelationValueLengthValidator`, which decides whether received
 value is valid simply based on its length.
 
+<!-- snippet: readme-validation -->
 ```csharp
 builder.Services
     .AddDefaultCorrelator()
@@ -124,6 +128,7 @@ received value is accepted and propagated further: returned to the caller, forwa
 subsequent requests and written to logs. For internet-facing APIs, register the shipped
 default validator:
 
+<!-- snippet: readme-security -->
 ```csharp
 builder.Services
     .AddDefaultCorrelator()

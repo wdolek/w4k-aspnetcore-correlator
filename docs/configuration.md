@@ -17,6 +17,7 @@ By _default_, Correlator is configured following way:
 
 To adjust setting, use `AddDefaultCorrelator` or `AddCorrelator` overload:
 
+<!-- snippet: config-adjust-default -->
 ```csharp
 builder.Services.AddDefaultCorrelator(
     correlatorOptions =>
@@ -53,6 +54,7 @@ Property `CorrelatorOptions.Factory`, of type `Func<HttpContext, CorrelationId>`
 
 If set to `null`, generating of correlation ID is disabled.
 
+<!-- snippet: config-factory -->
 ```csharp
 // default
 correlatorOptions.Factory =
@@ -72,6 +74,7 @@ Property `CorrelatorOptions.ReadFrom`, of type `ICollection<string>`.
 
 First header satisfying match is read. Collection must not be empty.
 
+<!-- snippet: config-read-from -->
 ```csharp
 // add after default headers
 correlatorOptions.ReadFrom.Add("X-Yet-Another-Request-ID");
@@ -105,6 +108,7 @@ Available policies:
   (falls back to `KeepEmpty` when correlation ID factory is disabled)
 - `Reject`: request is rejected with `400 Bad Request` before processing
 
+<!-- snippet: config-invalid-policy -->
 ```csharp
 // keep empty correlation ID (default)
 correlatorOptions.InvalidValuePolicy = InvalidCorrelationPolicy.KeepEmpty;
@@ -127,6 +131,7 @@ There are two directions to propagate correlation ID:
 
 Correlation ID is not set.
 
+<!-- snippet: config-no-propagation -->
 ```csharp
 // don't expose correlation ID in HTTP response
 correlatorOptions.Emit = PropagationSettings.NoPropagation;
@@ -139,6 +144,7 @@ correlatorOptions.Forward = PropagationSettings.NoPropagation;
 
 Correlation ID is propagated with same header name as it was read from.
 
+<!-- snippet: config-keep-incoming -->
 ```csharp
 // if correlation was taken from 'X-My-Custom-Correlation-Id', it is exposed with same header
 correlatorOptions.Emit = PropagationSettings.KeepIncomingHeaderName();
@@ -155,6 +161,7 @@ Default value of fallback header name is `"X-Correlation-Id"`.
 
 Correlation ID is propagated with predefined header name.
 
+<!-- snippet: config-propagate-as -->
 ```csharp
 // no matter how we got Correlation ID, it is exposed as 'X-Correlation-Id'
 correlatorOptions.Emit = PropagationSettings.PropagateAs("X-Correlation-Id");
@@ -169,6 +176,7 @@ browser clients only - CORS is enforced by browsers, so server-to-server (machin
 communication is not affected and such clients can read custom response headers without any
 extra configuration:
 
+<!-- snippet: config-cors -->
 ```csharp
 builder.Services.AddCors(options =>
 {
@@ -195,6 +203,7 @@ Either:
 
 Use scope for structured logging.
 
+<!-- snippet: config-logging-scope -->
 ```csharp
 // no logging scope
 correlatorOptions.LoggingScope = LoggingScopeSettings.NoScope;
@@ -212,6 +221,7 @@ If the API is reachable by untrusted parties, register a correlation value valid
 any received correlation value is accepted and propagated further (response headers, forwarded
 requests, logging scope and `TraceIdentifier`). The quickest way is the shipped default validator:
 
+<!-- snippet: config-security -->
 ```csharp
 builder.Services
     .AddDefaultCorrelator()
