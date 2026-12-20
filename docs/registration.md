@@ -59,6 +59,9 @@ builder.WithDefaultValidator();
 
 // length-only validator
 builder.WithValidator(new CorrelationValueLengthValidator(64));
+
+// custom validator resolved via DI
+builder.WithValidator<MyCorrelationValidator>();
 ```
 
 `ICorrelationValidator` is registered as singleton.
